@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    CEF (Chromium Embedded Framework) 75.1.14 / Chromium 75.0.3770.100 Win32 接入属性表
+
+    用法：在 cocos2dx_lua.vcxproj 的 ImportGroup 中，cocos2dx.props 之后加：
+        <Import Project="cef.props" />
+
+    说明：
+      * 头文件 / libcef.lib 来自 external\cef_binary_...（官方二进制包的 Release、Debug 两套）；
+      * libcef_dll_wrapper.lib 必须和本工程的 CRT 一致（/MD、/MDd），官方包里带的是 /MT 版本，
+        所以这里用 build_md\ 下用 CMake 重新编出来的那套，
+        具体命令见 runtime-src\Classes\cef\README.md 的“编译 libcef_dll_wrapper”一节；
+      * 构建完成后把 CEF 的运行时文件（libcef.dll、*.pak、locales、icudtl.dat、swiftshader）
+        复制到 exe 目录，CEF 才能正常启动。
+  -->
+  <PropertyGroup>
+    <CefRoot Condition="'$(CefRoot)'==''">$(ProjectDir)..\..\cocos2d-x\external\cef_binary_75.1.14+gc81164e+chromium-75.0.3770.100_windows32</CefRoot>
+
+    <!-- CEF 运行时（libcef.dll / chrome_elf.dll / *.bin / swiftshader） -->
+    <CefRuntimeDir Condition="'$(Configuration)'=='Debug'">$(CefRoot)\Debug</CefRuntimeDir>
+    <CefRuntimeDir Condition="'$(Configuration)'!='Debug'">$(CefRoot)\Release</CefRuntimeDir>
+
+    <!-- 与本工程 CRT 匹配的 libcef_dll_wrapper -->
+    <CefWrapperLibDir Condition="'$(Configuration)'=='Debug'">$(CefRoot)\build_md\libcef_dll_wrapper\Debug</CefWrapperLibDir>
+    <CefWrapperLibDir Condition="'$(Configuration)'!='Debug'">$(CefRoot)\build_md\libcef_dll_wrapper\Release</CefWrapperLibDir>
+
+    <!-- exe 输出目录（和 Link 里的 OutputFile 保持一致） -->
+    <CefRuntimeTargetDir Condition="'$(Configuration)'=='Debug'">$(ProjectDir)..\..\..\simulator\win32</CefRuntimeTargetDir>
+    <CefRuntimeTargetDir Condition="'$(Configuration)'!='Debug'">$(ProjectDir)..\..\..\publish\win32</CefRuntimeTargetDir>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(CefRoot);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(CefWrapperLibDir);$(CefRuntimeDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>libcef.lib;libcef_dll_wrapper.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <Target Name="CheckCefPresence" BeforeTargets="ClCompile"
+          Condition="!Exists('$(CefRoot)\include\cef_app.h')">
+    <Error Text="找不到 CEF 二进制包: $(CefRoot)&#10;仓库里不包含 CEF（约 1 GB），请先执行： powershell -ExecutionPolicy Bypass -File tools\fetch-cef.ps1&#10;（或把 cef_binary_75.1.14+gc81164e+chromium-75.0.3770.100_windows32 手工放到 frameworks\cocos2d-x\external\ 下）" />
+  </Target>
+
+  <Target Name="CheckCefWrapper" BeforeTargets="ClCompile"
+          Condition="!Exists('$(CefWrapperLibDir)\libcef_dll_wrapper.lib')">
+    <Error Text="找不到 libcef_dll_wrapper.lib: $(CefWrapperLibDir)&#10;官方包里是 /MT 版本，和本工程的 /MD 不兼容，需要用 CMake 重新编一份：&#10;  cmake -S &quot;$(CefRoot)&quot; -B &quot;$(CefRoot)\build_md&quot; -G &quot;Visual Studio 17 2022&quot; -A Win32 -DCEF_RUNTIME_LIBRARY_FLAG=/MD&#10;  cmake --build &quot;$(CefRoot)\build_md&quot; --config Release --target libcef_dll_wrapper&#10;  cmake --build &quot;$(CefRoot)\build_md&quot; --config Debug   --target libcef_dll_wrapper&#10;详见 frameworks\runtime-src\Classes\cef\README.md" />
+  </Target>
+
+  <Target Name="CopyCefRuntime" AfterTargets="Build">
+    <ItemGroup>
+      <CefRuntimeBinaries Include="$(CefRuntimeDir)\*.dll" />
+      <CefRuntimeBinaries Include="$(CefRuntimeDir)\*.bin" />
+      <CefResourceFiles Include="$(CefRoot)\Resources\*.pak" />
+      <CefResourceFiles Include="$(CefRoot)\Resources\icudtl.dat" />
+      <CefLocaleFiles Include="$(CefRoot)\Resources\locales\*.pak" />
+      <CefSwiftShaderFiles Include="$(CefRuntimeDir)\swiftshader\*.*" />
+    </ItemGroup>
+
+    <MakeDir Directories="$(CefRuntimeTargetDir);$(CefRuntimeTargetDir)\locales;$(CefRuntimeTargetDir)\swiftshader" />
+
+    <Copy SourceFiles="@(CefRuntimeBinaries);@(CefResourceFiles)"
+          DestinationFolder="$(CefRuntimeTargetDir)"
+          SkipUnchangedFiles="true"
+          ContinueOnError="true" />
+
+    <Copy SourceFiles="@(CefLocaleFiles)"
+          DestinationFolder="$(CefRuntimeTargetDir)\locales"
+          SkipUnchangedFiles="true"
+          ContinueOnError="true" />
+
+    <Copy SourceFiles="@(CefSwiftShaderFiles)"
+          DestinationFolder="$(CefRuntimeTargetDir)\swiftshader"
+          SkipUnchangedFiles="true"
+          ContinueOnError="true" />
+  </Target>
+</Project>

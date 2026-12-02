@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -48,18 +48,20 @@
     <Import Project="..\..\cocos2d-x\cocos\2d\cocos2dx.props" />
     <Import Project="..\..\cocos2d-x\cocos\2d\cocos2d_headers.props" />
     <Import Project="ffmpeg.props" />
+    <Import Project="cef.props" />
   </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
     <Import Project="..\..\cocos2d-x\cocos\2d\cocos2dx.props" />
     <Import Project="..\..\cocos2d-x\cocos\2d\cocos2d_headers.props" />
     <Import Project="ffmpeg.props" />
+    <Import Project="cef.props" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <OutDir>$(SolutionDir)$(Configuration).win32\</OutDir>
     <IntDir>$(Configuration).win32\</IntDir>
-    <LinkIncremental>true</LinkIncremental>
+    <LinkIncremental>false</LinkIncremental>
     <IncludePath>$(IncludePath)</IncludePath>
     <SourcePath>$(SourcePath);</SourcePath>
     <CodeAnalysisRuleSet>AllRules.ruleset</CodeAnalysisRuleSet>
@@ -83,18 +85,18 @@
       <WarningLevel>Level3</WarningLevel>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <MinimalRebuild>false</MinimalRebuild>
-      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_WINDOWS;STRICT;_CRT_SECURE_NO_WARNINGS;_SCL_SECURE_NO_WARNINGS_DEBUG;COCOS2D_DEBUG=1;GLFW_EXPOSE_NATIVE_WIN32;GLFW_EXPOSE_NATIVE_WGL;_USRLUASTATIC;_USRLIBSIMSTATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <DisableSpecificWarnings>4267;4251;4244;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
-      <ProgramDataBaseFileName>$(IntDir)vc$(PlatformToolsetVersion).pdb</ProgramDataBaseFileName>
+      <!-- no ProgramDataBaseFileName: let the compiler emit per-TU PDBs so the linker can use fastlink -->
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <TargetMachine>MachineX86</TargetMachine>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateDebugInformation>DebugFastLink</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories);$(_COCOS_LIB_PATH_WIN32_BEGIN);$(_COCOS_LIB_PATH_WIN32_END)</AdditionalLibraryDirectories>
       <AdditionalDependencies>libcurl.lib;%(AdditionalDependencies);$(_COCOS_LIB_WIN32_BEGIN);$(_COCOS_LIB_WIN32_END);libfairygui.lib;libplugin.lib</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>libcmt.lib</IgnoreSpecificDefaultLibraries>
@@ -141,6 +143,10 @@ xcopy /Y /Q "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\runtime-src\proj.wi
     <ClCompile>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">-Zm400 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <!-- CEF/Chromium 75 需要在清单里声明支持 Win8.1/10，否则 renderer 会 FATAL 导致网页不渲染 -->
+    <Manifest>
+      <AdditionalManifestFiles>cocos2dx_lua.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+    </Manifest>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
@@ -204,6 +210,14 @@ xcopy /Y /Q "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\runtime-src\proj.wi
     <ClInclude Include="..\Classes\video\VideoPlayerImpl.h" />
     <ClInclude Include="..\Classes\video\VideoNode.h" />
     <ClInclude Include="..\Classes\video\lua_video_binding.h" />
+    <ClInclude Include="..\Classes\cef\CefBrowserApi.h" />
+    <ClInclude Include="..\Classes\cef\CefBridge.h" />
+    <ClInclude Include="..\Classes\cef\CefBrowserView.h" />
+    <ClInclude Include="..\Classes\cef\CefRenderApp.h" />
+    <ClInclude Include="..\Classes\cef\CefWindowBrowser.h" />
+    <ClInclude Include="..\Classes\cef\CefManager.h" />
+    <ClInclude Include="..\Classes\cef\CefSubProcess.h" />
+    <ClInclude Include="..\Classes\cef\lua_cef_binding.h" />
     <ClInclude Include="..\Classes\FairyGUI-Examples\BagScene.h" />
     <ClInclude Include="..\Classes\FairyGUI-Examples\BagWindow.h" />
     <ClInclude Include="..\Classes\FairyGUI-Examples\BasicsScene.h" />
@@ -239,6 +253,21 @@ xcopy /Y /Q "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\runtime-src\proj.wi
     <ClCompile Include="..\Classes\video\VideoPlayerImpl.cpp" />
     <ClCompile Include="..\Classes\video\VideoNode.cpp" />
     <ClCompile Include="..\Classes\video\lua_video_binding.cpp" />
+    <ClCompile Include="..\Classes\cef\CefBrowserView.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\CefRenderApp.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\CefWindowBrowser.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\CefManager.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\lua_cef_binding.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="..\Classes\FairyGUI-Examples\BagScene.cpp" />
     <ClCompile Include="..\Classes\FairyGUI-Examples\BagWindow.cpp" />
     <ClCompile Include="..\Classes\FairyGUI-Examples\BasicsScene.cpp" />
@@ -268,6 +297,11 @@ xcopy /Y /Q "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\runtime-src\proj.wi
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="game.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="cef.props" />
+    <None Include="cocos2dx_lua.manifest" />
+    <None Include="ffmpeg.props" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="res\game.ico" />

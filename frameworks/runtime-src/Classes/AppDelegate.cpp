@@ -27,6 +27,9 @@
 #include "cocos2d.h"
 #include "scripting/lua-bindings/manual/lua_module_register.h"
 #include "video/lua_video_binding.h"
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+#include "cef/lua_cef_binding.h"
+#endif
 
 // #define USE_AUDIO_ENGINE 1
 // #define USE_SIMPLE_AUDIO_ENGINE 1
@@ -100,6 +103,11 @@ bool AppDelegate::applicationDidFinishLaunching()
 
     // register cc.VideoNode (FFmpeg decode to texture, plays inside the UI layer)
     register_all_video(L);
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    // register cc.CefBrowserView (CEF off-screen rendering into a scene node)
+    register_all_cef(L);
+#endif
 
     register_all_packages();
 

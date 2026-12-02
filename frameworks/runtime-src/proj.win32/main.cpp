@@ -1,4 +1,4 @@
-/****************************************************************************
+﻿/****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  
  http://www.cocos2d-x.org
@@ -24,6 +24,7 @@
 
 #include "main.h"
 #include "SimulatorWin.h"
+#include "cef/CefSubProcess.h"
 #include <shellapi.h>
 
 int WINAPI _tWinMain(HINSTANCE hInstance,
@@ -33,6 +34,15 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
 {
 	UNREFERENCED_PARAMETER(hPrevInstance);
 	UNREFERENCED_PARAMETER(lpCmdLine);
+
+    // CEF 用同一个 exe 派生出 renderer / gpu / utility 等子进程，
+    // 必须在任何 cocos2d 初始化之前分流；子进程在这里直接返回退出。
+    const int cefExitCode = cocos2d::cefview::runSubProcess(hInstance);
+    if (cefExitCode >= 0)
+    {
+        return cefExitCode;
+    }
+
     auto simulator = SimulatorWin::getInstance();
     return simulator->run();
 }

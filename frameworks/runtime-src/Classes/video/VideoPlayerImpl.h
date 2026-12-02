@@ -105,6 +105,10 @@ private:
     void clearFrames();
     void pushFrame(const std::shared_ptr<VideoFrame>& frame);
     void paceTo(double pts);
+    void presentDecodedFrames();
+
+    /** 音频侧当前媒体时间（秒）；用于以音频为主时钟控速。 */
+    double audioMediaTime() const;
     void emit(int event);
     bool ensureScaler(int width, int height, int pixelFormat);
     std::shared_ptr<VideoFrame> acquireFrame(int width, int height);
@@ -135,7 +139,7 @@ private:
     int _audioOutRate = 44100;
     int _renderWidth = 0;
     int _renderHeight = 0;
-    bool _audioClock = false;
+    std::atomic<bool> _audioClock{false};
 
     std::unique_ptr<AudioSinkWin32> _sink;
 
@@ -165,6 +169,7 @@ private:
     mutable std::mutex _mutex;
     std::condition_variable _cv;
     std::deque<std::shared_ptr<VideoFrame>> _frames;
+    std::deque<std::shared_ptr<VideoFrame>> _decodedQueue;
     std::vector<std::shared_ptr<VideoFrame>> _framePool;
     std::vector<uint8_t> _pcm;
 

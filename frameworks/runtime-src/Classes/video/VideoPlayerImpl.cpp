@@ -30,6 +30,8 @@ namespace video
 {
 namespace
 {
+const size_t kMaxDecodedQueue = 8;
+
 double steadySeconds()
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -229,6 +231,7 @@ void VideoPlayerImpl::play()
         _audioProbeLastPlayed = -1.0;
         _audioProbeLastMove = std::chrono::steady_clock::now();
         _frames.clear();
+        _decodedQueue.clear();
     }
 
     if (_sink && _sink->isOpen())
@@ -410,6 +413,8 @@ void VideoPlayerImpl::threadLoop()
 
     while (!_stopRequested)
     {
+        presentDecodedFrames();
+
         if (_paused)
         {
             std::unique_lock<std::mutex> lock(_mutex);
@@ -431,6 +436,14 @@ void VideoPlayerImpl::threadLoop()
                 CCLOG("VideoPlayer: seek failed");
                 break;
             }
+            continue;
+        }
+
+        // 解码队列满了就先不读包，等呈现掉一些；
+        // 音频已经在环形缓冲里，这几十毫秒不会导致断音
+        if (_decodedQueue.size() >= kMaxDecodedQueue)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
             continue;
         }
 
@@ -521,6 +534,7 @@ void VideoPlayerImpl::clearFrames()
 {
     std::lock_guard<std::mutex> lock(_mutex);
     _frames.clear();
+    _decodedQueue.clear();
     _cv.notify_all();
 }
 
@@ -534,8 +548,84 @@ void VideoPlayerImpl::pushFrame(const std::shared_ptr<VideoFrame>& frame)
     _cv.notify_all();
 }
 
+double VideoPlayerImpl::audioMediaTime() const
+{
+    std::lock_guard<std::mutex> lock(_mutex);
+    if (!_sink)
+        return 0.0;
+    return _audioBase + _sink->playedSeconds();
+}
+
+void VideoPlayerImpl::presentDecodedFrames()
+{
+    if (_decodedQueue.empty())
+        return;
+
+    // 有音频且已经出声时，用音频位置做呈现时钟（音画严格对齐）；
+    // 否则退回系统时钟
+    double clock;
+    if (_audioClock.load() && _sink && _sink->playedSeconds() > 0.0)
+        clock = _audioBase + _sink->playedSeconds();
+    else
+        clock = _paceBasePts + (steadySeconds() - _paceBaseWall);
+
+    std::shared_ptr<VideoFrame> latest;
+    while (!_decodedQueue.empty() && _decodedQueue.front()->pts <= clock + 0.002)
+    {
+        latest = _decodedQueue.front();
+        _decodedQueue.pop_front();
+    }
+
+    if (latest)
+        pushFrame(latest);
+}
+
 void VideoPlayerImpl::paceTo(double pts)
 {
+    // 有音频时以音频为主时钟：等音频真正播到这一帧的时间点，
+    // 这样起播时视频不会抢跑到音频前面（口型对不上）。
+    // 音频还没真正出声（playedSeconds == 0）时先按系统时钟走，避免解码线程被卡住。
+    if (_audioClock.load() && _sink && _sink->playedSeconds() > 0.0)
+    {
+        const auto started = std::chrono::steady_clock::now();
+        double lastPos = -1.0;
+        double lastMoveSec = 0.0;
+        bool giveUp = false;
+
+        for (;;)
+        {
+            if (_stopRequested || _paused)
+                return;
+
+            const double pos = audioMediaTime();
+            if (pos + 0.003 >= pts)
+                return;   // 音频已经播到这一帧
+
+            const double elapsed =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+            if (pos > lastPos + 0.001)
+            {
+                lastPos = pos;
+                lastMoveSec = elapsed;
+            }
+
+            // 音频长时间不前进（设备异常）就不要把视频一起拖死
+            if (elapsed - lastMoveSec > 0.5 || elapsed > 2.0)
+            {
+                giveUp = true;
+                break;
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+
+        if (giveUp)
+        {
+            CCLOG("VideoPlayer: audio clock not advancing, video falls back to system clock");
+            _audioClock = false;
+        }
+    }
+
     const double due = _paceBaseWall + (pts - _paceBasePts);
     for (;;)
     {
@@ -606,15 +696,18 @@ void VideoPlayerImpl::receiveVideoFrames()
 
         frame->pts = videoFramePts(_frame);
         ++_decodedFrames;
-        if (frame->pts >= _dropUntil)
-        {
-            paceTo(frame->pts);
-            pushFrame(frame);
-        }
-        else
+
+        if (frame->pts < _dropUntil)
         {
             ++_droppedFrames;
+            av_frame_unref(_frame);
+            continue;
         }
+
+        // 只入解码队列，呈现由 presentDecodedFrames 按时间点完成，绝不阻塞收包
+        _decodedQueue.push_back(frame);
+        while (_decodedQueue.size() > kMaxDecodedQueue)
+            _decodedQueue.pop_front();
 
         av_frame_unref(_frame);
     }

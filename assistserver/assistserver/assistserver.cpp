@@ -21,7 +21,7 @@ time_t getMs() {
     return tmp.count();
 }
 static
-int room_player_count = 2;
+int room_player_count = 1;
 
 using asio::ip::tcp;
 class session : public std::enable_shared_from_this<session> {

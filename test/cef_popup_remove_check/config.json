@@ -1,0 +1,15 @@
+{
+    "init_cfg":{
+       "isLandscape": true,
+       "isWindowTop": false,
+       "name": "cef_popup_remove_check",
+       "width": 960,
+       "height": 540,
+       "entry": "src/main.lua",
+       "consolePort": 6060,
+       "uploadPort": 6070
+    },
+    "simulator_screen_size": [
+        { "title": "iPad (1024x768)", "width": 1024, "height": 768 }
+    ]
+}

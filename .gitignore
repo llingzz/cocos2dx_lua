@@ -1,0 +1,51 @@
+# ============================================================================
+#  CEF (Chromium Embedded Framework) 二进制包 —— 约 1 GB，不入库
+#  获取方式：tools\fetch-cef.ps1（或手工下载后放到下面这个路径）
+# ============================================================================
+/frameworks/cocos2d-x/external/cef_binary_*/
+/cef_binary_*/
+cef_binary_*.tar.bz2
+cef_binary_*.7z
+cef_binary_*.zip
+
+# ============================================================================
+#  构建输出 / 中间文件
+# ============================================================================
+/simulator/win32/
+/publish/
+/frameworks/runtime-src/proj.win32/Debug*/
+/frameworks/runtime-src/proj.win32/Release*/
+/frameworks/cocos2d-x/plugin/libplugin/libplugin/
+/frameworks/cocos2d-x/plugin/libplugin/Debug/
+/frameworks/cocos2d-x/plugin/libplugin/Release/
+/assistserver/assistserver/x64/
+/assistserver/x64/
+
+# cocos2d-x 引擎的中间产物（会落在引擎源码树里，实测量级 ~1 GB）
+**/Debug.win32/
+**/Release.win32/
+
+# 编译中间产物 / 调试符号
+*.pdb
+*.ilk
+*.idb
+*.tlog
+*.exp
+*.tmp
+*.log
+
+# ============================================================================
+#  CEF 运行时缓存（运行后生成）
+# ============================================================================
+cef_cache/
+cef_userdata/
+cef_debug.log
+
+# ============================================================================
+#  其它
+# ============================================================================
+/.vscode/
+/shot.bmp
+/res/video/
+/assistserver/redis/appendonly.aof
+/assistserver/redis/dump.rdb

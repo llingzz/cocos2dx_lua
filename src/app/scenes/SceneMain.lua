@@ -22,6 +22,11 @@ function SceneMain:ctor()
     --     end
     -- end, 1.0)
 
+    -- web:loadURL(url) / loadString(html) / reload() / goBack() / goForward()
+    -- web:evaluateJS("console.log('hi')") ; web:setZoomLevel(1.2) ; web:focus()
+    -- web:snapshot("shot.bmp") ; web:sendClick(x, y)   -- 截图 / 代码点网页
+    -- web:close()                                      -- 关浏览器 + 节点摘掉 + "closed" 事件
+
     -- local uiloader = cc.load('uiloader')
     -- local layer = uiloader:load("res/modules/LayerTest.csb")
     -- local width = display.width
@@ -449,6 +454,57 @@ function SceneMain:onKeyEventPressed(INkey,INrender)
             password = ""
         })
         self:sendData(protobuf.enum_id("pb_common.protocol_code","protocol_login"),pData)
+    end
+    if cc.KeyCode.KEY_F4 == INkey then
+        if self.cefWebView then
+            self.cefWebView:removeFromParent()
+            self.cefWebView = nil
+        end
+        -- 弹窗
+        self.cefWebView = cc.CefBrowserView:create("http://simlogin.tcy365.org:1507/pc/index.html", 800, 600, true, " ")
+        -- cocos内嵌ui
+        --self.cefWebView = cc.CefBrowserView:create("http://simlogin.tcy365.org:1507/pc/index.html", 800, 600, false)
+        self.cefWebView:registerFunction("BY_jsLoginSuccess", function(NwebView,INdata)
+            local decodeData = json.decode(INdata)
+            print("[cefwebview] BY_jsLoginSuccess return data ".. INdata or "nil")
+            dump(decodeData)
+            if self.cefWebView then
+                self.cefWebView:removeFromParent()
+                self.cefWebView = nil
+            end
+        end)
+        Scheduler:scheduleGlobal(function()
+            if self.cefWebView and self.cefWebView:isBridgeReady() then self.cefWebView:callJS("console.log", "hello") end
+        end,5)
+        self.cefWebView:addEventListener("created", function(sender)
+            print("[cefwebview] created", "")
+        end)
+        self.cefWebView:addEventListener("loadstart", function(sender, url)
+            print("[cefwebview] loadstart " .. url)
+        end)
+        self.cefWebView:addEventListener("loadend", function(sender, url)
+            print(string.format("[cefwebview] status: loaded %s | title=%s", url, sender:getTitle()))
+        end)
+        self.cefWebView:addEventListener("loaderror", function(sender, url)
+            print("[cefwebview] loaderror " .. url)
+        end)
+        self.cefWebView:addEventListener("title", function(sender, value)
+            print("[cefwebview] title " .. value)
+        end)
+        self.cefWebView:addEventListener("console", function(sender, msg)
+            print("[cefwebview] console " .. msg)
+        end)
+        self.cefWebView:addEventListener("custom", function(sender, url)
+            print("[cefwebview] custom " .. url)
+        end)
+        self.cefWebView:addEventListener("jsdialog", function(sender, msg)
+            print("[cefwebview] jsdialog " .. msg)
+        end)
+        self.cefWebView:addEventListener("closed", function(sender)
+            print("[cefwebview] closed")
+        end)
+        self.cefWebView:setPosition(200, 120)
+        self:addChild(self.cefWebView,100)
     end
 end
 

@@ -1,4 +1,4 @@
-﻿/****************************************************************************
+/****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  
  http://www.cocos2d-x.org
@@ -57,6 +57,9 @@
 
 #include "userplugin.h"
 #include "pluginmanager.h"
+
+// CEF: close browsers before the main window goes away (clean CEF shutdown).
+#include "cef/CefManager.h"
 
 // define 1 to open console ui and setup windows system menu, 0 to disable
 #define SIMULATOR_WITH_CONSOLE_AND_MENU 0
@@ -765,6 +768,26 @@ LRESULT CALLBACK SimulatorWin::windowProc(HWND hWnd, UINT uMsg, WPARAM wParam, L
 
     switch (uMsg)
     {
+    case WM_CLOSE:
+    {
+        // CEF closing a windowed browser posts an extra WM_CLOSE to its parent window.
+        // For embedded browsers that parent is this very window, so a web page close would
+        // otherwise terminate the whole game; swallow exactly those messages.
+        if (cocos2d::cefview::CefManager::getInstance()->consumeSpuriousWindowClose())
+        {
+            return 0;
+        }
+
+        // Two-phase close: while CEF browsers are still alive we block this close, close them,
+        // and CefManager re-posts WM_CLOSE once they are gone. Closing the window first would
+        // leave CEF killing its renderer/network child processes afterwards (and stale callbacks
+        // into already-destroyed CefBrowserView nodes).
+        if (!cocos2d::cefview::CefManager::getInstance()->onMainWindowClose(hWnd))
+        {
+            return 0;
+        }
+        break;
+    }
     case WM_SYSCOMMAND:
     case WM_COMMAND:
     {

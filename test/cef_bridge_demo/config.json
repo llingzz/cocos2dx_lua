@@ -1,0 +1,15 @@
+{
+    "init_cfg":{
+       "isLandscape": true,
+       "isWindowTop": false,
+       "name": "cef_bridge_demo",
+       "width": 1280,
+       "height": 720,
+       "entry": "src/main.lua",
+       "consolePort": 6058,
+       "uploadPort": 6068
+    },
+    "simulator_screen_size": [
+        { "title": "iPad (1024x768)", "width": 1024, "height": 768 }
+    ]
+}
