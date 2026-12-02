@@ -42,6 +42,28 @@ cef_userdata/
 cef_debug.log
 
 # ============================================================================
+#  只维护 Windows：其它平台的预编译库不进仓库（约 168 MB）
+#  以后要出 iOS/Android 时，从 cocos2d-x 官方仓库取回对应 prebuilt 目录即可
+# ============================================================================
+frameworks/cocos2d-x/external/*/prebuilt/ios/
+frameworks/cocos2d-x/external/*/prebuilt/tvos/
+frameworks/cocos2d-x/external/*/prebuilt/mac/
+frameworks/cocos2d-x/external/*/prebuilt/android/
+frameworks/cocos2d-x/external/*/prebuilt/linux/
+frameworks/cocos2d-x/external/*/prebuilt/tizen/
+frameworks/cocos2d-x/external/*/prebuilt/win10/
+frameworks/cocos2d-x/external/*/prebuilt/winrt/
+frameworks/cocos2d-x/external/*/prebuilt/wp8/
+frameworks/cocos2d-x/external/*/prebuilt/emscripten/
+
+# 只维护 Windows：libclang 的 macOS/Linux 版本、fbx-conv 的非 Windows 版本
+# （libclang.dll 保留：重编 Lua 绑定要用）
+frameworks/cocos2d-x/tools/bindings-generator/libclang/*.so
+frameworks/cocos2d-x/tools/bindings-generator/libclang/*.dylib
+frameworks/cocos2d-x/tools/fbx-conv/mac/
+frameworks/cocos2d-x/tools/fbx-conv/linux/
+
+# ============================================================================
 #  其它
 # ============================================================================
 /.vscode/
