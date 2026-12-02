@@ -461,13 +461,10 @@ function SceneMain:onKeyEventPressed(INkey,INrender)
             self.cefWebView = nil
         end
         -- 弹窗
-        self.cefWebView = cc.CefBrowserView:create("http://simlogin.tcy365.org:1507/pc/index.html", 800, 600, true, " ")
+        self.cefWebView = cc.CefBrowserView:create("www.baidu.com", 800, 600, true, " ")
         -- cocos内嵌ui
-        --self.cefWebView = cc.CefBrowserView:create("http://simlogin.tcy365.org:1507/pc/index.html", 800, 600, false)
-        self.cefWebView:registerFunction("BY_jsLoginSuccess", function(NwebView,INdata)
-            local decodeData = json.decode(INdata)
-            print("[cefwebview] BY_jsLoginSuccess return data ".. INdata or "nil")
-            dump(decodeData)
+        --self.cefWebView = cc.CefBrowserView:create("www.baidu.com", 800, 600, false)
+        self.cefWebView:registerFunction("test", function(NwebView,INdata)
             if self.cefWebView then
                 self.cefWebView:removeFromParent()
                 self.cefWebView = nil
