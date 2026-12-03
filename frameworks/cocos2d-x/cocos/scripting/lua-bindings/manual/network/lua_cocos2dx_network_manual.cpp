@@ -24,6 +24,8 @@
  ****************************************************************************/
 #include "scripting/lua-bindings/manual/network/lua_cocos2dx_network_manual.h"
 extern "C" {
+// Web 端不注册 luasocket：浏览器没有原生 TCP/UDP，LuaSocket 的阻塞 connect 会卡死页面。
+// 需要 socket.gettime 之类能力时，请改用 JS 桥接 / WebSocket 实现（参考 pc_engine_web 的 mcagent）。
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 #include "scripting/lua-bindings/manual/network/lua_extensions.h"
 #endif

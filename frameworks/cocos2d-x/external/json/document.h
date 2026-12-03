@@ -316,7 +316,9 @@ struct GenericStringRef {
 
     GenericStringRef(const GenericStringRef& rhs) : s(rhs.s), length(rhs.length) {}
 
-    GenericStringRef& operator=(const GenericStringRef& rhs) { s = rhs.s; length = rhs.length; }
+    // GenericStringRef 的成员 s/length 都是 const，编译器(clang/wasm 下必现)不允许定义
+    // 赋值运算符；官方 rapidjson 后续版本已直接删除该运算符，这里保持一致。
+    // GenericStringRef& operator=(const GenericStringRef& rhs) { s = rhs.s; length = rhs.length; }
 
     //! implicit conversion to plain CharType pointer
     operator const Ch *() const { return s; }

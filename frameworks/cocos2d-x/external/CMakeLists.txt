@@ -3,17 +3,28 @@ project(external)
 
 add_library(external empty.cpp)
 
+# Emscripten/Web 说明：
+#   * freetype2 / libjpeg / libpng / zlib 使用 emscripten 自带 port（见根目录 CMakeLists.txt 的
+#     -s USE_FREETYPE=1 -s USE_LIBJPEG=1 -s USE_LIBPNG=1 -s USE_ZLIB=1），不再编译源码版；
+#   * tiff / webp / websockets / uv / openssl / curl / sqlite3 在 Web 端不参与编译；
+#   * bullet(3D 物理) 在 Web 端默认关闭（ccConfig.h 中 CC_USE_3D_PHYSICS 不启用），不链接。
+# 需要这些 3D 物理能力时，请自行编译 bullet 的 wasm 静态库并打开 CC_USE_3D_PHYSICS。
+
 add_subdirectory(Box2D)
 add_subdirectory(chipmunk)
-add_subdirectory(freetype2)
+if(NOT EMSCRIPTEN)
+    add_subdirectory(freetype2)
+endif()
 add_subdirectory(recast)
-add_subdirectory(bullet)
-add_subdirectory(jpeg)
-add_subdirectory(openssl)
-add_subdirectory(tiff)
-add_subdirectory(uv)
-add_subdirectory(webp)
-add_subdirectory(websockets)
+if(NOT EMSCRIPTEN)
+    add_subdirectory(bullet)
+    add_subdirectory(jpeg)
+    add_subdirectory(openssl)
+    add_subdirectory(tiff)
+    add_subdirectory(uv)
+    add_subdirectory(webp)
+    add_subdirectory(websockets)
+endif()
 add_subdirectory(tinyxml2)
 add_subdirectory(xxhash)
 add_subdirectory(xxtea)
@@ -26,16 +37,7 @@ add_subdirectory(md5)
 target_link_libraries(external
     ext_box2d
     ext_chipmunk
-    ext_freetype
     ext_recast
-    ext_jpeg
-    ext_uv
-    ext_webp
-    ext_bullet
-    ext_ssl
-    ext_crypto
-    ext_tiff
-    ext_websockets
     ext_tinyxml2
     ext_xxhash
     ext_xxtea
@@ -45,6 +47,20 @@ target_link_libraries(external
     ext_poly2tri
     ext_md5
 )
+
+if(NOT EMSCRIPTEN)
+    target_link_libraries(external
+        ext_freetype
+        ext_jpeg
+        ext_uv
+        ext_webp
+        ext_bullet
+        ext_ssl
+        ext_crypto
+        ext_tiff
+        ext_websockets
+    )
+endif()
 
 # use lua/js specific libs by property to prevent conflict
 if(BUILD_JS_LIBS)
@@ -62,14 +78,14 @@ if(BUILD_LUA_LIBS)
     )
 endif()
 
-if(NOT LINUX)
+if(NOT LINUX AND NOT EMSCRIPTEN)
     add_subdirectory(curl)
     add_subdirectory(png)
     target_link_libraries(external 
         ext_curl
         ext_png
     )
-endif(NOT LINUX)
+endif(NOT LINUX AND NOT EMSCRIPTEN)
     
 if(LINUX)
     add_subdirectory(linux-specific/fmod)

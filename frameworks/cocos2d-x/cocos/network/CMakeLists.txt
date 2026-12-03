@@ -1,4 +1,17 @@
-if(ANDROID)
+if(EMSCRIPTEN)
+    # Web 平台没有原生 socket 线程：HttpClient / Downloader 用 emscripten_fetch 实现，
+    # WebSocket 走 Emscripten 提供的 websocket 运行时（如有需要可后续接入）。
+    set(COCOS_NETWORK_HEADER
+        network/CCDownloader-emscripten.h
+        network/HttpClient-emscripten.h
+        )
+    set(COCOS_NETWORK_SRC
+        network/HttpClient-emscripten.cpp
+        network/CCDownloader.cpp
+        network/CCDownloader-emscripten.cpp
+        network/Uri.cpp
+        )
+elseif(ANDROID)
     set(COCOS_NETWORK_HEADER
         network/CCDownloader-android.h
         )

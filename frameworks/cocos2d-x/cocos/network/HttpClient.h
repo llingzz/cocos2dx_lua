@@ -28,6 +28,11 @@
 #ifndef __CCHTTPCLIENT_H__
 #define __CCHTTPCLIENT_H__
 
+#ifdef EMSCRIPTEN
+// Web 端没有阻塞式 socket 线程，HttpClient 由 emscripten_fetch 实现
+#include "network/HttpClient-emscripten.h"
+#else
+
 #include <thread>
 #include <condition_variable>
 #include "base/CCVector.h"
@@ -242,6 +247,8 @@ NS_CC_END
 
 // end group
 /// @}
+
+#endif // EMSCRIPTEN
 
 #endif //__CCHTTPCLIENT_H__
 

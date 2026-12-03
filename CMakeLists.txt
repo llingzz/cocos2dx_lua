@@ -31,6 +31,24 @@ set(RUNTIME_SRC_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/frameworks/runtime-src)
 set(COCOS2DX_ROOT_PATH ${CMAKE_CURRENT_SOURCE_DIR}/frameworks/cocos2d-x)
 set(CMAKE_MODULE_PATH ${COCOS2DX_ROOT_PATH}/cmake/Modules/)
 
+# ---------------------------------------------------------------- Emscripten --
+# Web(wasm) 平台说明：
+#   * libjpeg / libpng / zlib / freetype 使用 emscripten 自带 port，避免再编译源码版；
+#   * 音频实现(audio/emscripten)基于 SDL2 + SDL2_mixer port；
+#   * 窗口/输入基于 GLFW3 port（cocos/platform/desktop/CCGLViewImpl-desktop.cpp）；
+#   * res / src 通过 --preload-file 打进 .data，运行时位于 MEMFS 的 /res /src 下。
+if(EMSCRIPTEN)
+    set(EMSCRIPTEN_USE_PORTS_FLAGS
+        "-sUSE_LIBJPEG=1"
+        "-sUSE_LIBPNG=1"
+        "-sUSE_ZLIB=1"
+        "-sUSE_FREETYPE=1"
+        )
+
+    add_compile_options(${EMSCRIPTEN_USE_PORTS_FLAGS})
+endif()
+# ------------------------------------------------------------------------------
+
 include(CocosBuildSet)
 set(BUILD_LUA_LIBS ON)
 add_subdirectory(${COCOS2DX_ROOT_PATH}/cocos ${ENGINE_BINARY_PATH}/cocos/core)
@@ -122,6 +140,8 @@ elseif(APPLE)
              )
     endif()
     list(APPEND GAME_SOURCE ${cc_common_res})
+elseif(EMSCRIPTEN)
+    list(APPEND GAME_SOURCE ${RUNTIME_SRC_ROOT}/proj.emscripten/main.cpp)
 endif()
 
 set(APP_SRC ${GAME_HEADER} ${GAME_SOURCE})
@@ -168,3 +188,67 @@ if(LINUX OR WINDOWS)
     cocos_copy_target_res(${APP_NAME} COPY_TO ${APP_RES_DIR}/res FOLDERS ${res_res_folders})
     cocos_copy_target_res(${APP_NAME} COPY_TO ${APP_RES_DIR}/src FOLDERS ${res_src_folders})
 endif()
+
+# ---------------------------------------------------------------- Emscripten --
+if(EMSCRIPTEN)
+    # 产物固定为 .html（emcc 会同时生成 .js / .wasm / .data）
+    set(CMAKE_EXECUTABLE_SUFFIX ".html")
+
+    # 导出给 index.html(JS) 使用的函数：
+    #   _main / _malloc / _free           : 引擎入口与内存分配
+    #   _cocos_ccdirector_*               : devtools-emscripten.cpp 里提供的暂停/恢复/单步
+    set(EMSCRIPTEN_EXPORTED_FUNCTIONS
+        "_main,_malloc,_free,_cocos_ccdirector_pause,_cocos_ccdirector_resume,_cocos_ccdirector_step")
+
+    set(EMSCRIPTEN_LINK_FLAGS
+        # 图形 / 窗口 / 输入
+        "-sUSE_GLFW=3 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES2=1"
+        # 音频（audio/emscripten 基于 SDL2 + SDL2_mixer）
+        "-sUSE_SDL=2 -sUSE_SDL_MIXER=2"
+        # 资源库（与上面的 add_compile_options 保持一致）
+        "-sUSE_LIBJPEG=1 -sUSE_LIBPNG=1 -sUSE_ZLIB=1 -sUSE_FREETYPE=1"
+        # 运行时：文件系统 / 网络请求 / 内存
+        # FETCH_SUPPORT_INDEXEDDB=0：emscripten_fetch 默认会在启动时打开 IndexedDB 缓存库，
+        # 部分环境（无头浏览器/隐私模式）该回调可能长时间不返回，导致 main 一直不启动；
+        # 引擎的 HttpClient 不需要 fetch 级缓存，直接关掉。
+        "-sFORCE_FILESYSTEM=1 -sFETCH=1 -sFETCH_SUPPORT_INDEXEDDB=0"
+        "-sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=2GB -sABORTING_MALLOC=0 -sSTACK_SIZE=4MB"
+        # 导出给 JS 的接口
+        "-sEXPORTED_FUNCTIONS=[${EMSCRIPTEN_EXPORTED_FUNCTIONS}]"
+        "-sEXPORTED_RUNTIME_METHODS=[ccall,cwrap]"
+        # 页面模板
+        "--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/index.html"
+        # 把 src / res 打进 .data，运行时挂载在 MEMFS 的 /src /res
+        "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/src@/src"
+        "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/res@/res"
+        )
+
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        list(APPEND EMSCRIPTEN_LINK_FLAGS
+            "-sASSERTIONS=1"
+            "--source-map-base http://localhost:8080/"
+            )
+    else()
+        list(APPEND EMSCRIPTEN_LINK_FLAGS
+            "-O2"
+            "--closure 0"
+            )
+    endif()
+
+    string(REPLACE ";" " " EMSCRIPTEN_LINK_FLAGS_STR "${EMSCRIPTEN_LINK_FLAGS}")
+    set_target_properties(${APP_NAME} PROPERTIES LINK_FLAGS "${EMSCRIPTEN_LINK_FLAGS_STR}")
+
+    # 修改 index.html / src / res 后自动重新链接（--preload-file 的内容由链接阶段打包）
+    # 注意：新增文件需要重新执行一次 cmake configure 才会被 glob 到
+    file(GLOB_RECURSE EMSCRIPTEN_PRELOAD_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*"
+        "${CMAKE_CURRENT_SOURCE_DIR}/res/*"
+        )
+    set_property(TARGET ${APP_NAME} APPEND PROPERTY LINK_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/index.html
+        ${EMSCRIPTEN_PRELOAD_FILES}
+        )
+
+    message(STATUS "EMSCRIPTEN_LINK_FLAGS: ${EMSCRIPTEN_LINK_FLAGS_STR}")
+endif()
+# ------------------------------------------------------------------------------

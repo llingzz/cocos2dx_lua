@@ -36,6 +36,9 @@ set(lua_bindings_manual_headers
     manual/ui/lua_cocos2dx_experimental_video_manual.hpp
     manual/controller/lua_cocos2dx_controller_manual.hpp
 	manual/plugin/lua_cocos2dx_plugin_manual.h
+    manual/pbc/lua_cocos2dx_pbc_manual.h
+    manual/pbc/pbc-lua.h
+    manual/lpack/lpack.h
     )
 
 set(lua_bindings_manual_files
@@ -79,6 +82,23 @@ set(lua_bindings_manual_files
     manual/navmesh/lua_cocos2dx_navmesh_conversions.cpp
     manual/navmesh/lua_cocos2dx_navmesh_manual.cpp
 	manual/plugin/lua_cocos2dx_plugin_manual.cpp
+    # pbc(protobuf) 与 lpack 绑定：工程 lua 脚本 (pb/lpack 包) 依赖，所有平台都要编译
+    manual/pbc/lua_cocos2dx_pbc_manual.cpp
+    manual/lpack/lpack.c
+    ${cocos_root}/external/pbc-master/binding/lua/pbc-lua.c
+    ${cocos_root}/external/pbc-master/src/alloc.c
+    ${cocos_root}/external/pbc-master/src/array.c
+    ${cocos_root}/external/pbc-master/src/bootstrap.c
+    ${cocos_root}/external/pbc-master/src/context.c
+    ${cocos_root}/external/pbc-master/src/decode.c
+    ${cocos_root}/external/pbc-master/src/map.c
+    ${cocos_root}/external/pbc-master/src/pattern.c
+    ${cocos_root}/external/pbc-master/src/proto.c
+    ${cocos_root}/external/pbc-master/src/register.c
+    ${cocos_root}/external/pbc-master/src/rmessage.c
+    ${cocos_root}/external/pbc-master/src/stringpool.c
+    ${cocos_root}/external/pbc-master/src/varint.c
+    ${cocos_root}/external/pbc-master/src/wmessage.c
     )
 
 set(lua_bindings_auto_headers
@@ -155,6 +175,13 @@ elseif(ANDROID)
         )
 endif()
 
+if(EMSCRIPTEN)
+    # Web 端不编译平台原生 SDK 绑定（plugin 依赖 JNI/Android SDK）与 fairygui 绑定，
+    # 对应的 lua_module_register.cpp 注册代码也已用 CC_PLATFORM_EMSCRIPTEN 排除。
+    list(REMOVE_ITEM lua_bindings_manual_headers manual/plugin/lua_cocos2dx_plugin_manual.h)
+    list(REMOVE_ITEM lua_bindings_manual_files manual/plugin/lua_cocos2dx_plugin_manual.cpp)
+endif()
+
 set(lua_bindings_files
     ${lua_bindings_manual_files}
     ${lua_bindings_auto_files}
@@ -176,6 +203,8 @@ target_link_libraries(luacocos2d ${lua_ext_depend})
 target_include_directories(luacocos2d
     PRIVATE manual/platform/android
     PRIVATE manual/platform/android/jni
+    PRIVATE ${cocos_root}/external/pbc-master
+    PRIVATE ${cocos_root}/external/pbc-master/src
     INTERFACE ${cocos_root}/cocos/scripting/lua-bindings/auto
     INTERFACE ${cocos_root}/cocos/scripting/lua-bindings/manual
 )

@@ -1,6 +1,10 @@
 # 编译指南（Windows / Visual Studio 2022）
 
 > 仓库里**不包含** CEF 二进制包（约 1 GB）和任何构建产物，首次拉代码后要先补依赖再编译。
+>
+> 需要 **Web(Emscripten/WebAssembly)** 版本时，见 [EMSCRIPTEN.md](EMSCRIPTEN.md)：
+> 一条命令 `powershell -ExecutionPolicy Bypass -File tools\build_web.ps1` 即可构建，
+> 产物在 `emscripten-build\bin\cocos2dx_lua\`。
 
 ## 0. 环境要求
 

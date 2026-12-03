@@ -54,7 +54,6 @@ frameworks/cocos2d-x/external/*/prebuilt/tizen/
 frameworks/cocos2d-x/external/*/prebuilt/win10/
 frameworks/cocos2d-x/external/*/prebuilt/winrt/
 frameworks/cocos2d-x/external/*/prebuilt/wp8/
-frameworks/cocos2d-x/external/*/prebuilt/emscripten/
 
 # 只维护 Windows：libclang 的 macOS/Linux 版本、fbx-conv 的非 Windows 版本
 # （libclang.dll 保留：重编 Lua 绑定要用）
@@ -71,3 +70,8 @@ frameworks/cocos2d-x/tools/fbx-conv/linux/
 /res/video/
 /assistserver/redis/appendonly.aof
 /assistserver/redis/dump.rdb
+
+# ============================================================================
+#  Emscripten(Web) 构建输出
+# ============================================================================
+/emscripten-build*/

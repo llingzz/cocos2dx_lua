@@ -37,9 +37,13 @@
 #include "scripting/lua-bindings/manual/navmesh/lua_cocos2dx_navmesh_manual.h"
 #include "scripting/lua-bindings/manual/pbc/lua_cocos2dx_pbc_manual.h"
 #include "scripting/lua-bindings/manual/lpack/lpack.h"
+#if (CC_TARGET_PLATFORM != CC_PLATFORM_EMSCRIPTEN)
 #include "scripting/lua-bindings/manual/plugin/lua_cocos2dx_plugin_manual.h"
+#endif
 
+#if (CC_TARGET_PLATFORM != CC_PLATFORM_EMSCRIPTEN)
 #include "scripting/lua-bindings/auto/lua_cocos2dx_fairygui_auto.hpp"
+#endif
 
 
 int lua_module_register(lua_State* L)
@@ -63,9 +67,10 @@ int lua_module_register(lua_State* L)
 
     register_pbc_module(L);
     register_lpack_module(L);
+#if (CC_TARGET_PLATFORM != CC_PLATFORM_EMSCRIPTEN)
     register_plugin_module(L);
-
     register_all_cocos2dx_fairygui(L);
+#endif
 
     return 1;
 }

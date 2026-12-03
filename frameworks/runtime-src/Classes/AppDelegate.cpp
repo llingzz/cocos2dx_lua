@@ -26,8 +26,8 @@
 #include "scripting/lua-bindings/manual/CCLuaEngine.h"
 #include "cocos2d.h"
 #include "scripting/lua-bindings/manual/lua_module_register.h"
-#include "video/lua_video_binding.h"
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+#include "video/lua_video_binding.h"
 #include "cef/lua_cef_binding.h"
 #endif
 
@@ -102,9 +102,9 @@ bool AppDelegate::applicationDidFinishLaunching()
     lua_module_register(L);
 
     // register cc.VideoNode (FFmpeg decode to texture, plays inside the UI layer)
-    register_all_video(L);
-
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    // 视频 (FFmpeg) 与 CEF 浏览器只在 Win32 桌面端提供，Web 端不参与编译
+    register_all_video(L);
     // register cc.CefBrowserView (CEF off-screen rendering into a scene node)
     register_all_cef(L);
 #endif

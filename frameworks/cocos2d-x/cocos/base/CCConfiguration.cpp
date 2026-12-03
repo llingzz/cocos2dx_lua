@@ -130,16 +130,33 @@ void Configuration::gatherGPUInfo()
 	_valueDict["gl.max_samples_allowed"] = Value((int)_maxSamplesAllowed);
 #endif
     
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    // WebGL 的扩展名与 GLES 不同
+    _supportsETC1 = checkForGLExtension("WEBGL_compressed_texture_etc1");
+#else
     _supportsETC1 = checkForGLExtension("GL_OES_compressed_ETC1_RGB8_texture");
+#endif
     _valueDict["gl.supports_ETC1"] = Value(_supportsETC1);
     
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    _supportsS3TC = checkForGLExtension("WEBGL_compressed_texture_s3tc");
+#else
     _supportsS3TC = checkForGLExtension("GL_EXT_texture_compression_s3tc");
+#endif
     _valueDict["gl.supports_S3TC"] = Value(_supportsS3TC);
     
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    _supportsATITC = checkForGLExtension("WEBGL_compressed_texture_atc");
+#else
     _supportsATITC = checkForGLExtension("GL_AMD_compressed_ATC_texture");
+#endif
     _valueDict["gl.supports_ATITC"] = Value(_supportsATITC);
     
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    _supportsPVRTC = checkForGLExtension("WEBGL_compressed_texture_pvrtc");
+#else
     _supportsPVRTC = checkForGLExtension("GL_IMG_texture_compression_pvrtc");
+#endif
 	_valueDict["gl.supports_PVRTC"] = Value(_supportsPVRTC);
 
     _supportsNPOT = true;
@@ -151,14 +168,21 @@ void Configuration::gatherGPUInfo()
     _supportsDiscardFramebuffer = checkForGLExtension("GL_EXT_discard_framebuffer");
 	_valueDict["gl.supports_discard_framebuffer"] = Value(_supportsDiscardFramebuffer);
 
-#ifdef CC_PLATFORM_PC
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    // WebGL 只有 VBO/VAO 路径可用（不支持 client-side arrays），强制按 VAO 方式渲染
+    _supportsShareableVAO = true;
+#elif defined(CC_PLATFORM_PC)
     _supportsShareableVAO = checkForGLExtension("vertex_array_object");
 #else
     _supportsShareableVAO = checkForGLExtension("GL_OES_vertex_array_object");
 #endif
     _valueDict["gl.supports_vertex_array_object"] = Value(_supportsShareableVAO);
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    _supportsOESMapBuffer = false;
+#else
     _supportsOESMapBuffer = checkForGLExtension("GL_OES_mapbuffer");
+#endif
     _valueDict["gl.supports_OES_map_buffer"] = Value(_supportsOESMapBuffer);
 
     _supportsOESDepth24 = checkForGLExtension("GL_OES_depth24");

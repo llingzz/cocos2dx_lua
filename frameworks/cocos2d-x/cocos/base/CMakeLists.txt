@@ -10,10 +10,15 @@ elseif(ANDROID)
         base/CCUserDefault-android.cpp
         base/CCController-android.cpp
         )
-elseif(LINUX OR WINDOWS)
+elseif(LINUX OR WINDOWS OR EMSCRIPTEN)
     set(COCOS_BASE_SPECIFIC_SRC
         base/CCController-linux-win32.cpp
         )
+    if(EMSCRIPTEN)
+        list(APPEND COCOS_BASE_SPECIFIC_SRC
+            base/CCUserDefault-emscripten.cpp
+            )
+    endif()
 endif()
 
 set(COCOS_BASE_HEADER

@@ -31,6 +31,25 @@ if(ANDROID)
         platform/android/CCFileUtils-android.cpp
         platform/android/CCEnhanceAPI-android.cpp
     )
+elseif(EMSCRIPTEN)
+    set(COCOS_PLATFORM_SPECIFIC_HEADER
+        platform/emscripten/CCApplication-emscripten.h
+        platform/emscripten/CCFileUtils-emscripten.h
+        platform/emscripten/CCGL-emscripten.h
+        platform/emscripten/CCPlatformDefine-emscripten.h
+        platform/emscripten/CCStdC-emscripten.h
+        platform/emscripten/devtools-emscripten.h
+        platform/desktop/CCGLViewImpl-desktop.h
+    )
+    set(COCOS_PLATFORM_SPECIFIC_SRC
+        platform/emscripten/CCApplication-emscripten.cpp
+        platform/emscripten/CCCommon-emscripten.cpp
+        platform/emscripten/CCDevice-emscripten.cpp
+        platform/emscripten/CCFileUtils-emscripten.cpp
+        platform/emscripten/devtools-emscripten.cpp
+        platform/desktop/CCGLViewImpl-desktop.cpp
+    )
+
 elseif(WINDOWS)
     set(COCOS_PLATFORM_SPECIFIC_HEADER
         platform/win32/compat/stdint.h

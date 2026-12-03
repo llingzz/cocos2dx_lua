@@ -615,6 +615,35 @@ void LayerColor::draw(Renderer *renderer, const Mat4 &transform, uint32_t flags)
     }
 }
 
+#if defined(__EMSCRIPTEN__)
+// WebGL 不支持客户端顶点数组（client-side arrays），必须上传到 VBO 后再绘制。
+#define BUFFER_SLOTS 4
+static GLuint s_bufferSize[BUFFER_SLOTS] = {0};
+static GLuint s_bufferObject[BUFFER_SLOTS] = {0};
+
+static void setGLBufferData(void *buf, GLuint bufSize, int slot)
+{
+    if(s_bufferSize[slot] < bufSize)
+    {
+        if(s_bufferObject[slot])
+        {
+            glDeleteBuffers(1, &s_bufferObject[slot]);
+        }
+        glGenBuffers(1, &s_bufferObject[slot]);
+        s_bufferSize[slot] = bufSize;
+
+        glBindBuffer(GL_ARRAY_BUFFER, s_bufferObject[slot]);
+        glBufferData(GL_ARRAY_BUFFER, bufSize, buf, GL_DYNAMIC_DRAW);
+    }
+    else
+    {
+        glBindBuffer(GL_ARRAY_BUFFER, s_bufferObject[slot]);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, bufSize, buf);
+    }
+}
+
+#endif
+
 void LayerColor::onDraw(const Mat4& transform, uint32_t /*flags*/)
 {
     getGLProgram()->use();
@@ -625,9 +654,17 @@ void LayerColor::onDraw(const Mat4& transform, uint32_t /*flags*/)
     //
     // Attributes
     //
+#if defined(__EMSCRIPTEN__)
+    setGLBufferData(_noMVPVertices, 4 * sizeof(Vec3), 0);
+    glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, 0, 0);
+
+    setGLBufferData(_squareColors, 4 * sizeof(Color4F), 1);
+    glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_COLOR, 4, GL_FLOAT, GL_FALSE, 0, 0);
+#else
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, 0, _noMVPVertices);
     glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_COLOR, 4, GL_FLOAT, GL_FALSE, 0, _squareColors);
+#endif // __EMSCRIPTEN__
 
     GL::blendFunc( _blendFunc.src, _blendFunc.dst );
 

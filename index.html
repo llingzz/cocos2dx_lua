@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>cocos2dx_lua - Web</title>
+  <!--
+    说明：本文件是 emcc 的 --shell-file 页面模板，会被 emcc 读取并压缩，
+    为避免不同系统代码页带来的乱码，文件内容保持纯 ASCII，
+    中文文案统一用 JS 的 \uXXXX 转义写在 I18N 里。
+  -->
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+    canvas.emscripten { border: 0; padding: 0; margin: 0; display: block; background: #000; width: 100vw; height: 100vh; }
+    #loading {
+      position: fixed; inset: 0; z-index: 10; background: #0b0e14; color: #e6edf3;
+      font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity .35s ease;
+    }
+    #loading .title { font-size: 22px; letter-spacing: 2px; margin-bottom: 26px; opacity: .95; }
+    #loading .bar { width: min(60vw, 420px); height: 10px; border-radius: 6px; background: rgba(255,255,255,.14); overflow: hidden; }
+    #loading .bar > div { width: 0%; height: 100%; border-radius: 6px; transition: width .25s ease;
+      background: linear-gradient(90deg, #4fc3f7, #00e676); }
+    #loading .status { margin-top: 14px; font-size: 13px; opacity: .7; min-height: 18px; }
+    #startBtn {
+      margin-top: 26px; padding: 13px 54px; border: 0; border-radius: 28px; cursor: pointer;
+      color: #06222b; font-size: 18px; font-weight: 700; letter-spacing: 2px;
+      background: linear-gradient(90deg, #4fc3f7, #00e676); display: none;
+    }
+    #errorBox {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 20; padding: 8px 12px; display: none;
+      max-height: 42vh; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+      background: rgba(160, 16, 16, .92); color: #fff; font: 12px/1.5 Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <div id="errorBox"></div>
+  <!-- 引擎日志缓存（默认隐藏）：便于无控制台环境排查，可在控制台执行 __nativeLogs 查看 -->
+  <pre id="nativeLog" style="display:none"></pre>
+
+  <div id="loading">
+    <div class="title" id="loadingTitle"></div>
+    <div class="bar"><div id="progressBar"></div></div>
+    <div class="status" id="status"></div>
+    <button id="startBtn"></button>
+  </div>
+
+  <canvas id="canvas" class="emscripten" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+
+  <script type="text/javascript">
+    // 中文文案：用 UTF-8 百分号编码 + decodeURIComponent 生成。
+    // 模板文件保持纯 ASCII，可避免 emcc 在非 UTF-8 代码页的 Windows 上压缩 shell 时
+    // 按系统编码重写中文导致乱码的问题。
+    var I18N = {
+      title: decodeURIComponent('%E6%AD%A3%E5%9C%A8%E5%8A%A0%E8%BD%BD%E5%BC%95%E6%93%8E'),          // 正在加载引擎
+      init: decodeURIComponent('%E5%88%9D%E5%A7%8B%E5%8C%96...'),                                      // 初始化...
+      loadingData: decodeURIComponent('%E6%AD%A3%E5%9C%A8%E5%8A%A0%E8%BD%BD%E8%B5%84%E6%BA%90%E5%8C%85...'), // 正在加载资源包...
+      ready: decodeURIComponent('%E5%8A%A0%E8%BD%BD%E5%AE%8C%E6%88%90'),                               // 加载完成
+      start: decodeURIComponent('%E5%BC%80%E5%A7%8B%E6%B8%B8%E6%88%8F'),                               // 开始游戏
+      jsError: decodeURIComponent('JS%E5%BC%82%E5%B8%B8%3A%20'),                                       // JS异常:
+      promiseError: decodeURIComponent('%E6%9C%AA%E6%8D%95%E8%8E%B7Promise%3A%20'),                    // 未捕获Promise:
+      webglLost: decodeURIComponent('WebGL%20%E4%B8%8A%E4%B8%8B%E6%96%87%E4%B8%A2%E5%A4%B1%EF%BC%8C%E8%AF%B7%E5%88%B7%E6%96%B0%E9%A1%B5%E9%9D%A2') // WebGL 上下文丢失，请刷新页面
+    };
+
+    var loadingElement = document.getElementById('loading');
+    var progressBar = document.getElementById('progressBar');
+    var statusElement = document.getElementById('status');
+    var startButton = document.getElementById('startBtn');
+    var errorBox = document.getElementById('errorBox');
+
+    document.getElementById('loadingTitle').textContent = I18N.title;
+    statusElement.textContent = I18N.init;
+    startButton.textContent = I18N.start;
+
+    // 出错时同时输出到控制台和页面顶部，方便移动端/无控制台环境排查
+    function showError(text) {
+      console.error(text);
+      errorBox.style.display = 'block';
+      errorBox.textContent = String(text).slice(0, 4000);
+    }
+    window.addEventListener('error', function (e) {
+      showError(I18N.jsError + e.message + (e.filename ? (' @' + e.filename + ':' + e.lineno) : ''));
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      showError(I18N.promiseError + (e.reason && (e.reason.message || e.reason)));
+    });
+
+    // 自动化测试/免点击启动：index.html?autostart=1
+    var AUTO_START = /[?&]autostart=1/.test(location.search);
+    var preStarted = false;
+
+    window.__nativeLogs = [];
+    var nativeLogElement = document.getElementById('nativeLog');
+    function pushNativeLog(type, text) {
+      var line = '[' + type + '] ' + text;
+      window.__nativeLogs.push(line);
+      if (window.__nativeLogs.length > 2000) window.__nativeLogs.shift();
+      nativeLogElement.textContent = window.__nativeLogs.join('\n');
+    }
+
+    var Module = {
+      preRun: [],
+      postRun: [],
+      print: function (text) {
+        var msg = Array.prototype.slice.call(arguments).join(' ');
+        console.log(msg);
+        pushNativeLog('LOG', msg);
+      },
+      printErr: function (text) {
+        var msg = Array.prototype.slice.call(arguments).join(' ');
+        console.error(msg);
+        pushNativeLog('ERR', msg);
+      },
+      canvas: (function () {
+        var canvas = document.getElementById('canvas');
+        canvas.addEventListener('webglcontextlost', function (e) {
+          e.preventDefault();
+          showError(I18N.webglLost);
+        }, false);
+        return canvas;
+      })(),
+      setStatus: function (text) {
+        // 资源包加载完成后锁定状态栏文案，避免被 emcc 内部状态（英文）覆盖
+        if (statusLocked) return;
+        statusElement.textContent = text || '';
+        // emcc 下载 .data/.wasm 时会传 "Downloading data... (123/456)" 这类文本，顺手驱动进度条
+        var progress = /\((\d+)\/(\d+)\)/.exec(text || '');
+        if (progress && parseInt(progress[2], 10) > 0) {
+          var percent = Math.round(100 * parseInt(progress[1], 10) / parseInt(progress[2], 10));
+          progressBar.style.width = Math.max(10, Math.min(99, percent)) + '%';
+        }
+      },
+      totalDependencies: 0,
+      monitorRunDependencies: function (left) {
+        this.totalDependencies = Math.max(this.totalDependencies, left);
+        if (left > 0 && !preStarted) {
+          this.setStatus(I18N.loadingData + ' (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')');
+        }
+      }
+    };
+
+    progressBar.style.width = '10%';
+    var statusLocked = false;
+
+    // 浏览器自动播放策略要求音频必须在用户手势之后才能创建，所以这里先挂一个
+    // runDependency，等用户点击“开始游戏”后再放行 main()。
+    Module.preRun.push(function () {
+      // preRun 在依赖数归零时可能被多次调用（每完成一个依赖都会检查），这里只处理一次
+      if (preStarted) return;
+      preStarted = true;
+
+      // FileUtilsEmscripten::getWritablePath() == "/cocos2dxWritablePath/"
+      // 可选：用 ?idbfs=1 把 IDBFS 挂到该目录，让“可写路径”下的文件持久化到 IndexedDB。
+      // 默认不挂载：IndexedDB 在部分环境（无头浏览器/隐私模式）初始化较慢，会拖慢启动。
+      var enableIdbfs = /[?&]idbfs=1/.test(location.search);
+      var writablePathMounted = false;
+      if (enableIdbfs) {
+        try {
+          try { FS.mkdir('/cocos2dxWritablePath'); } catch (e) { /* already exists */ }
+          FS.mount(IDBFS, {}, '/cocos2dxWritablePath');
+          writablePathMounted = true;
+        } catch (e) {
+          console.warn('IDBFS mount failed:', e);
+        }
+      }
+
+      if (writablePathMounted) {
+        // 注意：不要把启动依赖挂在 syncfs 上 —— IndexedDB 可能长时间不回调，会把主流程卡住。
+        try {
+          FS.syncfs(true, function (err) {
+            if (err) console.warn('IDBFS sync (read) failed:', err);
+          });
+        } catch (e) {
+          console.warn('IDBFS sync failed:', e);
+        }
+
+        // cocos2d 不会主动 syncfs，这里定时把写操作刷进 IndexedDB（存档等）
+        setInterval(function () {
+          try {
+            FS.syncfs(false, function (err) {
+              if (err) console.warn('IDBFS sync (write) failed:', err);
+            });
+          } catch (e) { /* ignore */ }
+        }, 10000);
+      }
+
+      progressBar.style.width = '100%';
+      statusLocked = true;
+      Module.setStatus(I18N.ready);
+      statusElement.textContent = I18N.ready;
+
+      if (AUTO_START) {
+        hideLoading();
+        return;
+      }
+
+      addRunDependency('wait_user_click');
+      startButton.style.display = 'inline-block';
+      startButton.addEventListener('click', function () {
+        startButton.style.display = 'none';
+        hideLoading();
+        removeRunDependency('wait_user_click');
+      }, { once: true });
+    });
+
+    Module.postRun.push(function () {
+      hideLoading();
+    });
+
+    var loadingHidden = false;
+    function hideLoading() {
+      if (loadingHidden) return;
+      loadingHidden = true;
+      loadingElement.style.opacity = '0';
+      setTimeout(function () { loadingElement.style.display = 'none'; }, 350);
+    }
+
+    // 控制台调试接口（对应 devtools-emscripten.cpp 导出的函数）
+    window.cocosPause = function () { if (Module._cocos_ccdirector_pause) Module._cocos_ccdirector_pause(); };
+    window.cocosResume = function () { if (Module._cocos_ccdirector_resume) Module._cocos_ccdirector_resume(); };
+    window.cocosStep = function () { if (Module._cocos_ccdirector_step) Module._cocos_ccdirector_step(); };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

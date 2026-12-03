@@ -30,7 +30,14 @@ THE SOFTWARE.
 #include "base/CCRef.h"
 #include "platform/CCCommon.h"
 #include "platform/CCGLView.h"
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+#include <GLFW/glfw3.h>
+#include <emscripten/html5.h>
+struct EmscriptenMouseEvent;
+struct EmscriptenTouchEvent;
+#else
 #include "glfw3.h"
+#endif
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
 #ifndef GLFW_EXPOSE_NATIVE_WIN32
@@ -157,6 +164,11 @@ protected:
     void onGLFWError(int errorID, const char* errorDesc);
     void onGLFWMouseCallBack(GLFWwindow* window, int button, int action, int modify);
     void onGLFWMouseMoveCallBack(GLFWwindow* window, double x, double y);
+
+#if defined(__EMSCRIPTEN__)
+    void onWebTouchCallback(int eventType, const EmscriptenTouchEvent* touchEvent);
+#endif
+
     void onGLFWMouseScrollCallback(GLFWwindow* window, double x, double y);
     void onGLFWKeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
     void onGLFWCharCallback(GLFWwindow* window, unsigned int character);
@@ -168,6 +180,7 @@ protected:
 
     bool _captured;
     bool _supportTouch;
+    bool _isTouchDevice = false;
     bool _isInRetinaMonitor;
     bool _isRetinaEnabled;
     int  _retinaFactor;  // Should be 1 or 2
@@ -178,6 +191,12 @@ protected:
     GLFWmonitor* _monitor;
 
     std::string _glfwError;
+
+#if defined(__EMSCRIPTEN__)
+    std::vector<intptr_t> _touchesId;
+    std::vector<float> _touchesX;
+    std::vector<float> _touchesY;
+#endif
 
     float _mouseX;
     float _mouseY;
@@ -217,6 +236,15 @@ public:
         if (_view)
             _view->onGLFWMouseMoveCallBack(window, x, y);
     }
+
+#if defined(__EMSCRIPTEN__)
+    static EM_BOOL onWebTouchCallback(int eventType, const EmscriptenTouchEvent* touchEvent, void* /*userData*/)
+    {
+        if (_view)
+            _view->onWebTouchCallback(eventType, touchEvent);
+        return EM_FALSE;
+    }
+#endif
 
     static void onGLFWMouseScrollCallback(GLFWwindow* window, double x, double y)
     {
