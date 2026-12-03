@@ -133,6 +133,9 @@ endfunction()
     if(MSVC)
         target_compile_options(${target}
             PUBLIC /MP
+            # 源码统一按 UTF-8 解析：MSVC 默认按系统代码页(GBK)读，注释里的中文可能吞掉换行，
+            # 导致随后的 #if/#endif 配对错乱（C1020）
+            PUBLIC /utf-8
         )
     endif()
  endfunction()

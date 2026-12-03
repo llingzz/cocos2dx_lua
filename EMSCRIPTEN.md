@@ -7,16 +7,14 @@
 > 本文档只描述"怎么编、怎么跑、改了什么、还有什么没做"。
 > 具体到某个玩法/协议在 Web 上如何改造，属于业务层移植，见文末"后续待办"。
 
-构建产物在浏览器里的加载界面（由 `index.html` 模板渲染）：
-
-![Web 加载界面](docs/emscripten_loading.png)
-
 本仓库上实际验证过的内容：
 
-- `tools\build_web.ps1 -Clean` 从零构建通过（762 个构建目标，Release/Debug 均可）；
+- `tools\build_web.ps1 -Clean` 从零构建通过（Release/Debug 均可）；
 - 产物 `cocos2dx_lua.{html,js,wasm,data}`：Release 下 wasm ≈ 6.6 MB、data ≈ 13 MB；
-- 用 Chrome(headless) 打开 `...html?autostart=1`：引擎初始化、Lua 脚本加载、WebGL 渲染、
-  FPS 面板均正常（demo 脚本因使用桌面 socket 会停在黑屏，见"网络（重点）"）。
+- 用 Chrome(headless) 打开 `...html?autostart=1`：引擎初始化、Lua 脚本加载、WebGL 渲染正常，
+  稳定 **60 FPS**（页面持续出帧时）；
+- 引擎 C++ WebSocket（`cc.WebSocket`）与本地 echo 服务器联调通过：open / 二进制收发 / close 均正常，
+  详见"网络（重点）"。
 
 ---
 
@@ -80,6 +78,8 @@ powershell -ExecutionPolicy Bypass -File tools\build_web.ps1 -Clean -Serve -Port
 
 ```bat
 emcmake cmake -S . -B emscripten-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEBUG_MODE=OFF
+#debug
+#emcmake cmake -S . -B emscripten-build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DDEBUG_MODE=ON
 cd emscripten-build
 ninja -j 16
 ```
@@ -155,6 +155,7 @@ frameworks/cocos2d-x/cocos/audio/emscripten/
 frameworks/cocos2d-x/cocos/network/
     HttpClient-emscripten.{h,cpp}        # emscripten_fetch 实现 HttpClient
     CCDownloader-emscripten.{h,cpp}      # emscripten_fetch 实现 Downloader
+    WebSocket-emscripten.cpp             # 浏览器 WebSocket 后端的 network::WebSocket（C++/Lua 共用）
 
 frameworks/cocos2d-x/cocos/base/CCUserDefault-emscripten.cpp   # localStorage + base64(Data)
 frameworks/cocos2d-x/cocos/storage/local-storage/LocalStorage-emscripten.cpp
@@ -162,6 +163,10 @@ frameworks/cocos2d-x/cocos/ui/UIEditBox/UIEditBoxImpl-emscripten.{h,cpp}  # HTML
 
 frameworks/cocos2d-x/external/Box2D/prebuilt/emscripten/libbox2d.a
 frameworks/cocos2d-x/external/chipmunk/prebuilt/emscripten/libchipmunk.a
+
+src/app/tools/SocketWS.lua               # Web 端 WebSocket 版 SocketTCP / SocketUDP
+tools/ws_echo_server.js                  # 本地 WebSocket echo 服务器（联调/自测）
+tools/web_smoke_test.js                  # 基于 CDP 的页面截图/日志冒烟测试脚本
 ```
 
 ### 2. 引擎条件编译/兼容修改
@@ -183,20 +188,29 @@ frameworks/cocos2d-x/external/chipmunk/prebuilt/emscripten/libchipmunk.a
 | `cocos/base/CCConfiguration.cpp` | `WEBGL_compressed_texture_*` 扩展名；WebGL 强制 VAO 渲染路径 |
 | `cocos/audio/AudioEngine.cpp` | 增加 emscripten 实现 include；Web 端不创建 `AudioEngineThreadPool` |
 | `cocos/network/HttpClient.h`、`CCDownloader.cpp` | Web 端切换到 emscripten 实现 |
+| `cocos/network/WebSocket.h`、`CMakeLists.txt` | 新增 `WebSocket-emscripten.cpp`（浏览器 WebSocket 后端），`-lwebsocket.js` 链接 |
+| `Lua_web_socket.{h,cpp}`、`lua_cocos2dx_network_manual.cpp` | `cc.WebSocket` 在 Web 端也注册；新增 `sendBinary` / `setBinaryAsString`；新增 `cc.getTime()` |
+| `cocos/base/CCDirector.{h,cpp}`、`cocos/renderer/CCRenderer.cpp` | 修正 FPS 面板 `GL verts/GL calls`：每帧末尾快照并清零，不再只统计有场景时的累计值 |
 | `cocos/base/CCController.{h,cpp}` | 平台宏加入 emscripten（提供完整 `Controller` 类型给 `EventListenerController`） |
 | `cocos/base/allocator/CCAllocatorMutex.h` | 把 MSVC 专用的 `#message` 改为 `#pragma message`，并给无锁平台 `MUTEX int` |
 | `external/json/document.h` | 注释掉 `GenericStringRef::operator=`（const 成员赋值，clang 报错；rapidjson 官方后续版本同样删除） |
+| `cocos/2d/libcocos2d.vcxproj`、`lua-bindings/proj.win32/libluacocos2d.vcxproj`、`CocosConfigDefine.cmake` | MSVC 增加 `/utf-8`，避免引擎源码里的中文注释按 GBK 解析后吞掉换行、导致 `C1020: 意外的 #endif` |
 
 ### 3. 工程层（新增/修改）
 
 | 文件 | 说明 |
 | --- | --- |
-| `CMakeLists.txt`（根） | 新增 `EMSCRIPTEN` 段：port 开关、`--preload-file src/res`、`--shell-file index.html`、导出函数、内存/GL 参数、产物后缀 `.html` |
+| `CMakeLists.txt`（根） | 新增 `EMSCRIPTEN` 段：port 开关、`--preload-file src/res`、`--shell-file index.html`、导出函数、内存/GL 参数、`-lwebsocket.js`、产物后缀 `.html` |
 | `index.html`（新增） | emcc 页面模板：加载进度、点击开始（解锁音频）、错误红条、`__nativeLogs`、IDBFS 挂载、autostart |
 | `frameworks/runtime-src/proj.emscripten/main.cpp`（新增） | Web 入口，创建 `AppDelegate` 并 `Application::run()` |
 | `frameworks/runtime-src/Classes/AppDelegate.cpp` | 视频(FFmpeg)/CEF 绑定只在 `CC_PLATFORM_WIN32` 注册，Web 端不参与编译 |
+| `src/config.lua` | `CC_WEB_MODE` 开关（Web 平台自动置 true）+ `CC_WS_TCP_URL` / `CC_WS_UDP_URL` |
+| `src/main.lua` | Web 端用 `SocketWS` 替换 `SocketTCP`/`SocketUDP`，跳过 LuaDebug，`START_TIME` 改用 `SocketTCP.getTime()` |
+| `src/app/tools/SocketWS.lua`（新增） | 基于 `cc.WebSocket` 的 SocketTCP/SocketUDP 兼容封装（事件名/接口不变） |
+| `src/app/scenes/SceneMain.lua` | `socket.gettime()` → `SocketTCP.getTime()`；F4 的 CEF 调用在 Web 端屏蔽 |
 | `tools/build_web.ps1`、`tools/serve_web.ps1`（新增） | 一键构建 / 一键本地服务 |
-| `.gitignore` | 忽略 `/emscripten-build/`；不再忽略 `external/*/prebuilt/emscripten/` |
+| `tools/ws_echo_server.js`、`tools/web_smoke_test.js`（新增） | 本地 WebSocket echo 服务端；CDP 截图/日志冒烟测试 |
+| `.gitignore` | 忽略 `/emscripten-build*/`；不再忽略 `external/*/prebuilt/emscripten/` |
 | `EMSCRIPTEN.md`（新增） | 本文档 |
 
 ---
@@ -211,6 +225,7 @@ frameworks/cocos2d-x/external/chipmunk/prebuilt/emscripten/libchipmunk.a
 | 图片 | libpng / libjpeg emscripten port | TIFF / WebP 关闭（`CC_USE_TIFF=0`、`CC_USE_WEBP=0`） |
 | 字体 | freetype port + `Device::getTextureDataForText`（Canvas 2D） | `ccui.Text` / `Label` 的系统字体渲染走浏览器 Canvas |
 | HTTP | `emscripten_fetch` | 受 CORS 限制；`HttpResponse` 部分响应头可能缺失 |
+| WebSocket | `network::WebSocket` + 浏览器 WebSocket 后端 | PC 用 libwebsockets，Web 用 `-lwebsocket.js`；Lua 侧 `cc.WebSocket` 两端一致（见下） |
 | UserDefault | `localStorage` | 同步，无 XML 文件 |
 | 可写目录 | MEMFS + IDBFS | 见上文"资源与存档" |
 | 多线程 | 不启用 | `std::thread` 相关逻辑（音频线程池、部分异步加载）在 Web 端退化/关闭 |
@@ -218,33 +233,91 @@ frameworks/cocos2d-x/external/chipmunk/prebuilt/emscripten/libchipmunk.a
 
 ### 网络（重点）
 
-浏览器里**没有**原生 TCP/UDP socket，所以 Web 端**不注册 LuaSocket**
-（`lua_cocos2dx_network_manual.cpp` 的 emscripten 分支不调用 `luaopen_lua_extensions`，
-与参考项目 `pc_engine_web` 保持一致）：Lua 里 `require("socket")` 不可用，
-`socket.tcp()` / `socket.udp()` 以及阻塞式 `connect` 都不存在——如果把 LuaSocket 注册上去，
-一次阻塞 `connect` 就会把整个浏览器标签页卡死。
+浏览器里**没有**原生 TCP/UDP socket，所以 Web 端的网络传输层换成 **引擎 C++ WebSocket**，
+并且 `CC_WEB_MODE = true` 时不再加载原生 `SocketTCP.lua` / `SocketUDP.lua`（luasocket）。
 
-当前 `src` 里的 demo 脚本是**联机** demo：
+#### 1. 引擎层：`cc.WebSocket`（C++ 原生 WebSocket）
 
-- `src/main.lua` 在 `DEBUG > 0` 时会先 `require("LuaDebug")`（连本机 7003 调试端口），
-  随后又直接使用全局 `socket.gettime()`；
-- `src/app/tools/SocketTCP.lua` / `SocketUDP.lua` 直连 `127.0.0.1:8888/8889`。
+| 平台 | 实现 |
+| --- | --- |
+| PC / 移动端 | `cocos/network/WebSocket.cpp`（libwebsockets，原有实现不变） |
+| Web(Emscripten) | `cocos/network/WebSocket-emscripten.cpp`（浏览器 WebSocket，链接 `-lwebsocket.js`） |
 
-这些在 Web 端都不可用，因此启动后日志会出现
-`attempt to index global 'socket' (a nil value)` 并停在黑屏——**这是 demo 游戏层依赖桌面 socket 的问题，
-不是引擎没跑起来**（引擎日志里能看到 GL 初始化、Lua 脚本加载、FPS HUD 正常渲染）。
+两端使用同一份公开接口 `network::WebSocket`，并通过 `Lua_web_socket.cpp` 暴露给 Lua：
 
-可选方案，按推荐顺序：
+```lua
+local ws = cc.WebSocket:create("ws://127.0.0.1:8888")
 
-1. **改造传输层为 WebSocket**（推荐）：Lua 侧 `SocketTCP` 换成 WebSocket 实现；引擎侧可基于
-   浏览器 `WebSocket` 增加一个 JS 桥接（`EM_JS`），或在 Lua 里直接用 `network/WebSocket`
-   （需要把 `external/websockets` 重新编到 wasm）。
-2. **服务端加 WebSocket 网关**：保持 Lua 协议不变，网关把 WebSocket 帧转成现有 TCP 协议。
-3. **`-sPROXY_POSIX_SOCKETS` + 本地代理进程**：让 `socket.tcp()` 走 WebSocket 代理，
-   但要额外部署代理、且属于实验特性，不建议上生产。
+-- 二进制帧以 Lua string 回调（默认是字节数组；SocketWS 打开它以避免逐字节 table 开销）
+ws:setBinaryAsString(true)
 
-> 如果需要 `socket.gettime()` 这类纯计算接口：可以在 Web 端单独把
-> `lua_extensions.c` 里的 `socket.core` 注册进来（只注册、不调用 connect），或直接用 JS 桥接提供。
+-- 0=open  1=message  2=close  3=error
+ws:registerScriptHandler(function()                print("open")     end, 0)
+ws:registerScriptHandler(function(data)            print("msg", #data) end, 1)
+ws:registerScriptHandler(function()                print("close")    end, 2)
+ws:registerScriptHandler(function()                print("error")    end, 3)
+
+ws:sendBinary(data)      -- 发送二进制帧（新增）
+ws:sendString("text")    -- 发送文本帧
+ws:close()
+```
+
+> Web 端回调来自浏览器事件（主线程、在帧之间执行），与引擎主循环是同一线程，可直接操作 Lua。
+
+#### 2. 游戏层：`SocketWS`（替换 SocketTCP / SocketUDP）
+
+`src/app/tools/SocketWS.lua` 用 `cc.WebSocket` 封装出与 `SocketTCP` / `SocketUDP` **完全一致**的
+接口与事件名（`SOCKET_TCP_DATA / CONNECTED / CLOSED / CONNECT_FAILURE`、`SOCKET_UDP_DATA`），
+`main.lua` 根据 `config.lua` 的 `CC_WEB_MODE` 选择实现：
+
+```lua
+if CC_WEB_MODE then
+    cc.exports.SocketTCP = SocketWS.SocketTCP
+    cc.exports.SocketUDP = SocketWS.SocketUDP
+else
+    cc.exports.SocketTCP = require "app.tools.SocketTCP"
+    cc.exports.SocketUDP = require "app.tools.SocketUDP"
+end
+```
+
+- **协议层不变**：TCP 通道仍是「4 字节长度头 + protobuf 二进制帧」，每个 WS 二进制帧追加到接收缓冲；
+  UDP 通道一个 WS 二进制帧对应原来一个 UDP 包。
+- 服务器地址在 `config.lua`：`CC_WS_TCP_URL` / `CC_WS_UDP_URL`（默认 `ws://127.0.0.1:8888` / `:8889`）。
+- `SocketWS` 自带断线重连（5 秒，`connect(..., true)` 时生效）与 `disconnect()` 主动断开语义。
+- 时间接口：Web 端没有 `socket.gettime()`，改用引擎新增的 `cc.getTime()`（秒，含小数）；
+  `SocketTCP.getTime()` 两端都可用，`SceneMain` 已改用它。
+- CEF / Video 组件在 Web 端不注册，`SceneMain` 里的 F4（打开 CEF 窗口）已按 `CC_WEB_MODE` 屏蔽。
+
+#### 3. 为什么 Web 端不注册 LuaSocket
+
+一旦把 `lua_extensions.c` 里的 `socket.core` 注册到 Web，LuaSocket 的**阻塞式 connect**
+（EINPROGRESS 后无限 `select`）会把整个浏览器标签页卡死；而浏览器本来也连不上原生 TCP。
+因此：
+
+- `lua_cocos2dx_network_manual.cpp` 的 emscripten 分支**不调用** `luaopen_lua_extensions`；
+- `main.lua` 在 `DEBUG > 0 and not CC_WEB_MODE` 时才加载 `LuaDebug`（它要连 7003 调试端口）；
+- 需要"当前时间"这类纯计算能力时，用 `cc.getTime()`。
+
+#### 4. 本地联调工具
+
+```powershell
+# 1) 一个依赖都没有的 WebSocket echo 服务器（监听 8888/8889，二进制原样回显）
+node tools\ws_echo_server.js
+
+# 2) 构建 + 起页面
+powershell -ExecutionPolicy Bypass -File tools\build_web.ps1 -Serve -Port 8080
+```
+
+`tools/web_smoke_test.js` 通过 Chrome DevTools Protocol 截图并抓取页面日志，用于自动化冒烟：
+
+```powershell
+# 先起一个带调试端口的 headless Chrome（screencast 会让引擎持续出帧，FPS/GL 统计才会刷新）
+chrome --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader ^
+       --remote-debugging-port=9333 --user-data-dir=%TEMP%\chrome_cdp about:blank
+
+node tools\web_smoke_test.js --url "http://127.0.0.1:8080/cocos2dx_lua.html?autostart=1" ^
+     --port 9333 --wait 10000 --out shot.png
+```
 
 ---
 
@@ -262,18 +335,23 @@ frameworks/cocos2d-x/external/chipmunk/prebuilt/emscripten/libchipmunk.a
 | 浏览器提示内存不足 | 调整 `CMakeLists.txt` 中 `-sINITIAL_MEMORY` / `-sMAXIMUM_MEMORY`；大资源建议改成分包/按需加载而不是全量 `--preload-file` |
 | Debug 构建很慢/产物很大 | Debug 会带 `-g` 与断言；发版用 `-Configuration Release` |
 | 音频没声音 | 浏览器自动播放策略：必须用户点击"开始游戏"（或 `?autostart=1` 后仍需一次交互）才会出声 |
-| 启动后黑屏、日志出现 `attempt to index global 'socket' (a nil value)` | demo 脚本依赖桌面 socket（LuaDebug / SocketTCP / SocketUDP），Web 端未注册 LuaSocket；需改造传输层（见"网络（重点）"） |
+| 左下角 `GL verts` / `GL calls` 一直变大 | **不正常**。它们是"每帧"统计，正常情况下应稳定波动。原因：脚本报错导致没有 running scene，而 `Director::drawScene` 原来只在有场景时才清零计数器。现已改为在每帧末尾快照 + 清零（`Director` / `Renderer`），并修好了 Web 端场景跑不起来的问题 |
+| PC 端报 `C1020: 意外的 #endif` | 引擎源码里的 UTF-8 中文注释被 MSVC 按 GBK 解析，注释吞掉了行尾换行。已给 `libcocos2d` / `libluacocos2d` 加 `/utf-8`（CMake 的 MSVC 分支也加了），并把这些引擎注释改成 ASCII |
+| PC 端 `LNK1181: 无法打开 libluacocos2d.lib` | 上面的 `C1020` 导致库没编出来，修复编译错误后重新生成即可 |
+| WebSocket 连不上 / 一直重连 | 检查 `config.lua` 的 `CC_WS_TCP_URL` / `CC_WS_UDP_URL` 是否指向可用的 WS 网关；本地可用 `node tools\ws_echo_server.js` 先验证客户端链路 |
 
 ---
 
 ## 七、后续待办（业务层移植）
 
-引擎/构建层已经打通，要让这个 **联机**demo 真正跑完整流程，还需要：
+引擎/构建层已经打通，网络也已切到 WebSocket。要让这个 **联机**demo 真正跑完整流程，还需要：
 
-1. **网络传输**：把 `SocketTCP` / `SocketUDP` 改为 WebSocket（或加网关），见上文。
+1. **服务端 WebSocket 网关**：当前 `SocketTCP` / `SocketUDP` 只是协议层不变的传输替换，
+   需要服务端（或网关）在 `CC_WS_TCP_URL` / `CC_WS_UDP_URL` 上提供同样的二进制帧收发。
 2. **协议序列化**：pbc 已编进 wasm，`protobuf.register` 可用（启动时已读取 `pb_common.pb`）。
 3. **原生插件**：PC 端 `cef`（内嵌浏览器）、`video`（FFmpeg）、`plugin`（渠道 SDK）在 Web 端没有，
-   对应 Lua 调用要按 `cc.PLATFORM_OS` 分支屏蔽或替换为浏览器能力（`<video>` / iframe / JS SDK）。
+   `AppDelegate` 只给 Win32 注册，`SceneMain` 里 F4 打开 CEF 的分支也已按 `CC_WEB_MODE` 屏蔽；
+   业务里若有其他调用点，请按同样方式加 `CC_WEB_MODE` 分支或替换为浏览器能力（`<video>` / iframe / JS SDK）。
 4. **FairyGUI**：`CC_SHOW_FAIRYUI_SYSTEM=false` 时不注册；如要启用，需要把
    `cocos/editor-support/FairyGUI-cocos2dx` 和 `auto/lua_cocos2dx_fairygui_auto.cpp` 一起加入 CMake。
 5. **性能**：`-O2` + `--closure 1` 可进一步缩小 JS；Lua 从 LuaJIT 换成了标准 Lua 5.1.4（WASM 无法 JIT），

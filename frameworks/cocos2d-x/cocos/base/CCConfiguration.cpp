@@ -131,7 +131,7 @@ void Configuration::gatherGPUInfo()
 #endif
     
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
-    // WebGL 的扩展名与 GLES 不同
+// WebGL reports different extension names than GLES
     _supportsETC1 = checkForGLExtension("WEBGL_compressed_texture_etc1");
 #else
     _supportsETC1 = checkForGLExtension("GL_OES_compressed_ETC1_RGB8_texture");
@@ -169,7 +169,7 @@ void Configuration::gatherGPUInfo()
 	_valueDict["gl.supports_discard_framebuffer"] = Value(_supportsDiscardFramebuffer);
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
-    // WebGL 只有 VBO/VAO 路径可用（不支持 client-side arrays），强制按 VAO 方式渲染
+// WebGL only has the VBO/VAO path (no client-side arrays), force VAO rendering
     _supportsShareableVAO = true;
 #elif defined(CC_PLATFORM_PC)
     _supportsShareableVAO = checkForGLExtension("vertex_array_object");

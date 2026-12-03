@@ -281,15 +281,12 @@ void Director::drawScene()
     }
 
     pushMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_MODELVIEW);
-    
+
     if (_runningScene)
     {
 #if (CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION) || CC_USE_NAVMESH)
         _runningScene->stepPhysicsAndNavigation(_deltaTime);
 #endif
-        //clear draw stats
-        _renderer->clearDrawStats();
-        
         //render the scene
         if(_openGLView)
             _openGLView->renderScene(_runningScene, _renderer);
@@ -313,6 +310,13 @@ void Director::drawScene()
     }
     
     _renderer->render();
+
+    // Snapshot this frame's draw statistics, then reset the counters. showStats() (called
+    // before rendering next frame) displays these values, so "GL verts/GL calls" are real
+    // per-frame numbers and never grow forever - even when no scene is running.
+    _lastDrawnBatches = _renderer->getDrawnBatches();
+    _lastDrawnVertices = _renderer->getDrawnVertices();
+    _renderer->clearDrawStats();
 
     _eventDispatcher->dispatchEvent(_eventAfterDraw);
 
@@ -1273,8 +1277,8 @@ void Director::showStats()
             _frames = 0;
         }
 
-        auto currentCalls = (unsigned long)_renderer->getDrawnBatches();
-        auto currentVerts = (unsigned long)_renderer->getDrawnVertices();
+        auto currentCalls = (unsigned long)_lastDrawnBatches;
+        auto currentVerts = (unsigned long)_lastDrawnVertices;
         if( currentCalls != prevCalls ) {
             sprintf(buffer, "GL calls:%6lu", currentCalls);
             _drawnBatchesLabel->setString(buffer);

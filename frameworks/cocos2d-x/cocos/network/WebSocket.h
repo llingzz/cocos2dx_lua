@@ -272,6 +272,12 @@ private:
 
     friend class WsThreadHelper;
     friend class WebSocketCallbackWrapper;
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    // Web build: browser WebSocket backend lives in WebSocket-emscripten.cpp and needs
+    // access to _delegate / _readyState.
+    friend struct WebSocketEmscriptenBridge;
+#endif
 };
 
 } // namespace network {

@@ -59,7 +59,7 @@
 #define MUTEX_UNLOCK(m) \
     ReleaseMutex(m)
 #else
-// 其它平台（含 Emscripten 单线程）：退化为无锁语义
+// Other platforms (including single-threaded Emscripten): fall back to lockless semantics
 #pragma message("Unsupported platform for AllocatorMutex, Locking semantics will not be supported")
 #define MUTEX int
 #define MUTEX_INIT(...)

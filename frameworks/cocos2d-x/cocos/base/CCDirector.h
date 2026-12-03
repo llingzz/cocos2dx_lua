@@ -676,6 +676,12 @@ protected:
     unsigned int _totalFrames = 0;
     unsigned int _frames = 0;
     float _secondsPerFrame = 1.f;
+
+    /* Draw statistics of the last completed frame (shown by showStats()).
+       They are snapshotted at the end of drawScene(), after both the scene and the
+       immediate-mode nodes (e.g. the FPS labels) have been drawn. */
+    ssize_t _lastDrawnBatches = 0;
+    ssize_t _lastDrawnVertices = 0;
     
     /* The running scene */
     Scene *_runningScene = nullptr;

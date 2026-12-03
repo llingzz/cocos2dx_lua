@@ -810,7 +810,7 @@ void Renderer::drawBatchedTriangles()
         // so most probably we won't have any benefit of using it
         glBufferData(GL_ARRAY_BUFFER, sizeof(_verts[0]) * _filledVertex, nullptr, GL_STATIC_DRAW);
 #if CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN
-        // WebGL 没有 glMapBuffer：改用中转内存 + glBufferSubData
+// WebGL has no glMapBuffer: stage the data in memory and call glBufferSubData
         void *buf = malloc(sizeof(_verts[0]) * _filledVertex);
         memcpy(buf, _verts, sizeof(_verts[0]) * _filledVertex);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(_verts[0]) * _filledVertex, buf);

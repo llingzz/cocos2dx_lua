@@ -616,7 +616,7 @@ void LayerColor::draw(Renderer *renderer, const Mat4 &transform, uint32_t flags)
 }
 
 #if defined(__EMSCRIPTEN__)
-// WebGL 不支持客户端顶点数组（client-side arrays），必须上传到 VBO 后再绘制。
+// WebGL does not support client-side vertex arrays; upload the data to a VBO first.
 #define BUFFER_SLOTS 4
 static GLuint s_bufferSize[BUFFER_SLOTS] = {0};
 static GLuint s_bufferObject[BUFFER_SLOTS] = {0};

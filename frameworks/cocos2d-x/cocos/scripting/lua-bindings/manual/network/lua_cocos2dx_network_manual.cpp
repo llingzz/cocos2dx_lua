@@ -24,19 +24,28 @@
  ****************************************************************************/
 #include "scripting/lua-bindings/manual/network/lua_cocos2dx_network_manual.h"
 extern "C" {
-// Web 端不注册 luasocket：浏览器没有原生 TCP/UDP，LuaSocket 的阻塞 connect 会卡死页面。
-// 需要 socket.gettime 之类能力时，请改用 JS 桥接 / WebSocket 实现（参考 pc_engine_web 的 mcagent）。
+// Do not register luasocket on the web: browsers have no native TCP/UDP and LuaSocket's
+// blocking connect would freeze the page. Use a JS bridge / WebSocket implementation instead.
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 #include "scripting/lua-bindings/manual/network/lua_extensions.h"
 #endif
 }
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC || CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
 #include "scripting/lua-bindings/manual/network/Lua_web_socket.h"
 #endif
 
 #include "scripting/lua-bindings/manual/network/lua_xml_http_request.h"
 #include "scripting/lua-bindings/manual/network/lua_downloader.h"
 #include "scripting/lua-bindings/manual/CCLuaEngine.h"
+#include "base/ccUtils.h"
+
+// cc.getTime(): seconds since the Epoch with sub-millisecond precision.
+// The web build has no luasocket, so scripts must not rely on socket.gettime() there.
+static int lua_cocos2dx_get_time(lua_State* tolua_S)
+{
+    lua_pushnumber(tolua_S, cocos2d::utils::gettime());
+    return 1;
+}
 
 
 int register_network_module(lua_State* L)
@@ -48,13 +57,22 @@ int register_network_module(lua_State* L)
         luaopen_lua_extensions(L);
 #endif
         
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC || CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
         tolua_web_socket_open(L);
         register_web_socket_manual(L);
 #endif
         
         register_xml_http_request(L);
         register_downloader(L);
+
+        // cc.getTime(): engine-side wall clock, available on every platform (incl. web)
+        lua_getglobal(L, "cc");
+        if (lua_istable(L, -1))
+        {
+            lua_pushcfunction(L, lua_cocos2dx_get_time);
+            lua_setfield(L, -2, "getTime");
+        }
+        lua_pop(L, 1);
     }
     lua_pop(L, 1);
     

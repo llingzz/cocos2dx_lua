@@ -23,7 +23,7 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC || CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
 #include "scripting/lua-bindings/manual/network/Lua_web_socket.h"
 #include <map>
 #include <string>
@@ -95,7 +95,7 @@ void LuaWebSocket::onMessage(WebSocket* ws, const WebSocket::Data& data)
 {
     LuaWebSocket* luaWs = dynamic_cast<LuaWebSocket*>(ws);
     if (NULL != luaWs) {
-        if (data.isBinary) {
+        if (data.isBinary && !luaWs->isBinaryAsString()) {
             int handler = ScriptHandlerMgr::getInstance()->getObjectHandler((void*)this,ScriptHandlerMgr::HandlerType::WEBSOCKET_MESSAGE);
             if (0 != handler) {
                 SendBinaryMessageToLua(handler, (const unsigned char*)data.bytes, (int)data.len);
@@ -401,6 +401,68 @@ tolua_lerror:
 }
 #endif //#ifndef TOLUA_DISABLE
 
+/* method: sendBinary of class WebSocket */
+#ifndef TOLUA_DISABLE_tolua_Cocos2d_WebSocket_sendBinary00
+static int tolua_Cocos2d_WebSocket_sendBinary00(lua_State* tolua_S)
+{
+#ifndef TOLUA_RELEASE
+    tolua_Error tolua_err;
+    if (
+        !tolua_isusertype(tolua_S, 1, "cc.WebSocket", 0, &tolua_err) ||
+        !tolua_isstring(tolua_S, 2, 0, &tolua_err)                ||
+        !tolua_isnoobj(tolua_S, 3, &tolua_err)
+        )
+        goto tolua_lerror;
+    else
+#endif
+    {
+        LuaWebSocket* self = (LuaWebSocket*) tolua_tousertype(tolua_S,1,0);
+        size_t size = 0;
+        const char* data = (const char*) lua_tolstring(tolua_S, 2, &size);
+        if (NULL == data || 0 == size)
+            return 0;
+
+        // Always send a binary frame (Lua strings may contain arbitrary bytes).
+        self->send((const unsigned char*)data, (unsigned int)size);
+    }
+    return 0;
+#ifndef TOLUA_RELEASE
+tolua_lerror:
+    tolua_error(tolua_S,"#ferror in function 'sendBinary'.",&tolua_err);
+    return 0;
+#endif
+}
+#endif //#ifndef TOLUA_DISABLE
+
+/* method: setBinaryAsString of class WebSocket */
+#ifndef TOLUA_DISABLE_tolua_Cocos2d_WebSocket_setBinaryAsString00
+static int tolua_Cocos2d_WebSocket_setBinaryAsString00(lua_State* tolua_S)
+{
+#ifndef TOLUA_RELEASE
+    tolua_Error tolua_err;
+    if (
+        !tolua_isusertype(tolua_S, 1, "cc.WebSocket", 0, &tolua_err) ||
+        !tolua_isboolean(tolua_S, 2, 0, &tolua_err)                ||
+        !tolua_isnoobj(tolua_S, 3, &tolua_err)
+        )
+        goto tolua_lerror;
+    else
+#endif
+    {
+        LuaWebSocket* self = (LuaWebSocket*) tolua_tousertype(tolua_S,1,0);
+        if (NULL != self) {
+            self->setBinaryAsString(tolua_toboolean(tolua_S, 2, 0) != 0);
+        }
+    }
+    return 0;
+#ifndef TOLUA_RELEASE
+tolua_lerror:
+    tolua_error(tolua_S,"#ferror in function 'setBinaryAsString'.",&tolua_err);
+    return 0;
+#endif
+}
+#endif //#ifndef TOLUA_DISABLE
+
 static int websocket_url_getter(lua_State* L)
 {
 #ifndef TOLUA_RELEASE
@@ -458,6 +520,8 @@ TOLUA_API int tolua_web_socket_open(lua_State* tolua_S){
         tolua_function(tolua_S, "getReadyState", tolua_Cocos2d_WebSocket_getReadyState00);
         tolua_function(tolua_S, "close", tolua_Cocos2d_WebSocket_close00);
         tolua_function(tolua_S, "sendString", tolua_Cocos2d_WebSocket_sendString00);
+        tolua_function(tolua_S, "sendBinary", tolua_Cocos2d_WebSocket_sendBinary00);
+        tolua_function(tolua_S, "setBinaryAsString", tolua_Cocos2d_WebSocket_setBinaryAsString00);
         tolua_variable(tolua_S, "url", websocket_url_getter, nullptr);
         tolua_variable(tolua_S, "protocol", websocket_protocol_getter, nullptr);
       tolua_endmodule(tolua_S);

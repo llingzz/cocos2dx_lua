@@ -212,6 +212,8 @@ if(EMSCRIPTEN)
         # 部分环境（无头浏览器/隐私模式）该回调可能长时间不返回，导致 main 一直不启动；
         # 引擎的 HttpClient 不需要 fetch 级缓存，直接关掉。
         "-sFORCE_FILESYSTEM=1 -sFETCH=1 -sFETCH_SUPPORT_INDEXEDDB=0"
+        # 浏览器 WebSocket（cc.WebSocket 的 emscripten 后端依赖 library_websocket.js）
+        "-lwebsocket.js"
         "-sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=2GB -sABORTING_MALLOC=0 -sSTACK_SIZE=4MB"
         # 导出给 JS 的接口
         "-sEXPORTED_FUNCTIONS=[${EMSCRIPTEN_EXPORTED_FUNCTIONS}]"

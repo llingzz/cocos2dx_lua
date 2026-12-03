@@ -25,7 +25,7 @@
 #ifndef __LUA_WEB_SOCKET_H__
 #define __LUA_WEB_SOCKET_H__
 
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC || CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
 
 #ifdef __cplusplus
 extern "C" {
@@ -46,7 +46,13 @@ public:
     virtual void onMessage(WebSocket* ws, const WebSocket::Data& data) override;
     virtual void onClose(WebSocket* ws) override;
     virtual void onError(WebSocket* ws, const WebSocket::ErrorCode& error) override;
-    
+
+    // By default a binary frame is delivered to Lua as an array of byte values (old behavior).
+    // Set this to true to receive it as a Lua string instead, which is much cheaper and is what
+    // app.tools.SocketWS uses.
+    void setBinaryAsString(bool enabled) { _binaryAsString = enabled; }
+    bool isBinaryAsString() const { return _binaryAsString; }
+
     enum WebSocketScriptHandlerType
     {
         kWebSocketScriptHandlerOpen,
@@ -54,6 +60,9 @@ public:
         kWebSocketScriptHandlerClose,
         kWebSocketScriptHandlerError,
     };
+
+private:
+    bool _binaryAsString = false;
 };
 
 TOLUA_API int tolua_web_socket_open(lua_State* tolua_S);

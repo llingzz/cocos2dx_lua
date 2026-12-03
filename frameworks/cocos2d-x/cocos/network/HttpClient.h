@@ -29,7 +29,7 @@
 #define __CCHTTPCLIENT_H__
 
 #ifdef EMSCRIPTEN
-// Web 端没有阻塞式 socket 线程，HttpClient 由 emscripten_fetch 实现
+// No blocking socket threads on the web; HttpClient is implemented with emscripten_fetch
 #include "network/HttpClient-emscripten.h"
 #else
 
