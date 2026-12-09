@@ -1,15 +1,15 @@
 {
     "copy_resources": [
         {
-            "from": "../../../src",
+            "from": "../../../game/src",
             "to": "src"
         },
         {
-            "from": "../../../res",
+            "from": "../../../game/res",
             "to": "res"
         },
         {
-            "from": "../../../config.json",
+            "from": "../../../game/config.json",
             "to": ""
         }
     ],

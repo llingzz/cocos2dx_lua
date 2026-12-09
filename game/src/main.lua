@@ -1,3 +1,6 @@
+-- Native: FileUtils search path "game" makes "src/..." resolve to game/src.
+-- Web: CMake preloads game/src at /src, so "src/..." still works.
+package.path = package.path .. ";src/?.lua;game/src/?.lua"
 require "config"
 
 -- Web 端把 print 重定向到浏览器 console.log（cc.webLog 由 netplugin 在 Emscripten 下注册）

@@ -97,7 +97,7 @@ ninja -j 16
 | `cocos2dx_lua.html` | 页面入口（由 `index.html` 模板生成） |
 | `cocos2dx_lua.js` | JS 胶水代码 |
 | `cocos2dx_lua.wasm` | 引擎 + Lua VM（Release 约 6.5 MB） |
-| `cocos2dx_lua.data` | `src/` + `res/` 预打包资源（约 13 MB） |
+| `cocos2dx_lua.data` | `game/src/` + `game/res/` 预打包资源（约 13 MB） |
 
 ---
 
@@ -124,7 +124,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve_web.ps1 -Port 8080
 
 ### 资源与存档
 
-- `src/`、`res/` 通过 `--preload-file` 打进 `.data`，运行时位于 **MEMFS** 的 `/src`、`/res`，
+- `game/src/`、`game/res/` 通过 `--preload-file` 打进 `.data`，运行时仍位于 **MEMFS** 的 `/src`、`/res`，
   `FileUtils` 的搜索路径（AppDelegate 里的 `addSearchPath("src"/"res")`）直接可用。
 - `FileUtils::getWritablePath()` 返回 `/cocos2dxWritablePath/`，`index.html` 已把 **IDBFS**
   挂载到该目录，并每 10 秒 `FS.syncfs` 一次，写到可写目录的文件可以持久化。
@@ -164,7 +164,7 @@ frameworks/cocos2d-x/cocos/ui/UIEditBox/UIEditBoxImpl-emscripten.{h,cpp}  # HTML
 frameworks/cocos2d-x/external/Box2D/prebuilt/emscripten/libbox2d.a
 frameworks/cocos2d-x/external/chipmunk/prebuilt/emscripten/libchipmunk.a
 
-src/app/tools/SocketWS.lua               # Web 端 WebSocket 版 SocketTCP / SocketUDP
+game/src/app/tools/SocketNet.lua               # Web 端 WebSocket 版 SocketTCP / SocketUDP
 tools/ws_echo_server.js                  # 本地 WebSocket echo 服务器（联调/自测）
 tools/web_smoke_test.js                  # 基于 CDP 的页面截图/日志冒烟测试脚本
 ```
@@ -200,14 +200,14 @@ tools/web_smoke_test.js                  # 基于 CDP 的页面截图/日志冒�
 
 | 文件 | 说明 |
 | --- | --- |
-| `CMakeLists.txt`（根） | 新增 `EMSCRIPTEN` 段：port 开关、`--preload-file src/res`、`--shell-file index.html`、导出函数、内存/GL 参数、`-lwebsocket.js`、产物后缀 `.html` |
+| `CMakeLists.txt`（根） | 新增 `EMSCRIPTEN` 段：port 开关、`--preload-file game/src@/src game/res@/res`、`--shell-file index.html`、导出函数、内存/GL 参数、`-lwebsocket.js`、产物后缀 `.html` |
 | `index.html`（新增） | emcc 页面模板：加载进度、点击开始（解锁音频）、错误红条、`__nativeLogs`、IDBFS 挂载、autostart |
 | `frameworks/runtime-src/proj.emscripten/main.cpp`（新增） | Web 入口，创建 `AppDelegate` 并 `Application::run()` |
 | `frameworks/runtime-src/Classes/AppDelegate.cpp` | 视频(FFmpeg)/CEF 绑定只在 `CC_PLATFORM_WIN32` 注册，Web 端不参与编译 |
-| `src/config.lua` | `CC_WEB_MODE` 开关（Web 平台自动置 true）+ `CC_WS_TCP_URL` / `CC_WS_UDP_URL` |
-| `src/main.lua` | Web 端用 `SocketWS` 替换 `SocketTCP`/`SocketUDP`，跳过 LuaDebug，`START_TIME` 改用 `SocketTCP.getTime()` |
-| `src/app/tools/SocketWS.lua`（新增） | 基于 `cc.WebSocket` 的 SocketTCP/SocketUDP 兼容封装（事件名/接口不变） |
-| `src/app/scenes/SceneMain.lua` | `socket.gettime()` → `SocketTCP.getTime()`；F4 的 CEF 调用在 Web 端屏蔽 |
+| `game/src/config.lua` | `CC_WEB_MODE` 开关（Web 平台自动置 true）+ `CC_WS_TCP_URL` / `CC_WS_UDP_URL` |
+| `game/src/main.lua` | Web 端统一使用 `SocketNet`（内部 TCP/UDP），跳过 LuaDebug，`START_TIME` 改用 `SocketNet.getTime()` |
+| `game/src/app/tools/SocketNet.lua`（新增） | 统一封装 TCP/UDP 的 SocketNet 兼容层（事件名/接口不变） |
+| `game/src/app/scenes/SceneMain.lua` | `socket.gettime()` → `SocketTCP.getTime()`；F4 的 CEF 调用在 Web 端屏蔽 |
 | `tools/build_web.ps1`、`tools/serve_web.ps1`（新增） | 一键构建 / 一键本地服务 |
 | `tools/ws_echo_server.js`、`tools/web_smoke_test.js`（新增） | 本地 WebSocket echo 服务端；CDP 截图/日志冒烟测试 |
 | `.gitignore` | 忽略 `/emscripten-build*/`；不再忽略 `external/*/prebuilt/emscripten/` |
@@ -266,7 +266,7 @@ ws:close()
 
 #### 2. 游戏层：`SocketWS`（替换 SocketTCP / SocketUDP）
 
-`src/app/tools/SocketWS.lua` 用 `cc.WebSocket` 封装出与 `SocketTCP` / `SocketUDP` **完全一致**的
+`game/src/app/tools/SocketNet.lua` 用 `cc.NetClient` / `cc.NetUdp` 封装出与旧 `SocketTCP` / `SocketUDP` **兼容**的
 接口与事件名（`SOCKET_TCP_DATA / CONNECTED / CLOSED / CONNECT_FAILURE`、`SOCKET_UDP_DATA`），
 `main.lua` 根据 `config.lua` 的 `CC_WEB_MODE` 选择实现：
 
@@ -355,7 +355,7 @@ node tools\web_smoke_test.js --url "http://127.0.0.1:8080/cocos2dx_lua.html?auto
 | 打开页面白屏、控制台 404 `.wasm/.data` | 用了 `file://` 或没把 4 个产物放同一目录；必须 HTTP 访问 |
 | `.wasm` 加载失败、MIME 警告 | 服务器 `.wasm` 要返回 `application/wasm`；Nginx 加 `types { application/wasm wasm; }` |
 | 页面中文乱码 | `index.html` 保持纯 ASCII（中文用 `decodeURIComponent('%E6%AD%A3...')` 生成）。emcc 在非 UTF-8 代码页的 Windows 上压缩 shell 时会按系统编码重写中文，这是绕过办法 |
-| 改了 `res/` / `src/` 但页面没变化 | `--preload-file` 的内容在链接阶段打包，ninja 已把 `src/res` 设为 `LINK_DEPENDS`；**新增文件**需重新跑一次 `emcmake cmake`（glob 在 configure 时执行） |
+| 改了 `game/res/` / `game/src/` 但页面没变化 | `--preload-file` 的内容在链接阶段打包，ninja 已把 `game/src`、`game/res` 设为 `LINK_DEPENDS`；**新增文件**需重新跑一次 `emcmake cmake`（glob 在 configure 时执行） |
 | 改了 `index.html` 没生效 | 同上，重新链接即可（`tools\build_web.ps1` 会处理） |
 | `ninja: error: ... libbox2d.a` | `prebuilt/emscripten` 下的静态库缺失或被 `.gitignore` 忽略，确认这两个 `.a` 存在 |
 | 第三方库链接报 ABI/undefined | 静态库与 emsdk 版本/优化级别不一致，用同一 emsdk 重新编译 `libbox2d.a` / `libchipmunk.a` |

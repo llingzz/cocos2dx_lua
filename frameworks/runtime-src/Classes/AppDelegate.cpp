@@ -168,6 +168,7 @@ bool AppDelegate::applicationDidFinishLaunching()
 #endif
     FileUtils::getInstance()->addSearchPath("src");
     FileUtils::getInstance()->addSearchPath("res");
+    engine->addSearchPath("src");
     if (engine->executeScriptFile("main.lua"))
     {
         return false;

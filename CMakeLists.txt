@@ -36,7 +36,7 @@ set(CMAKE_MODULE_PATH ${COCOS2DX_ROOT_PATH}/cmake/Modules/)
 #   * libjpeg / libpng / zlib / freetype 使用 emscripten 自带 port，避免再编译源码版；
 #   * 音频实现(audio/emscripten)基于 SDL2 + SDL2_mixer port；
 #   * 窗口/输入基于 GLFW3 port（cocos/platform/desktop/CCGLViewImpl-desktop.cpp）；
-#   * res / src 通过 --preload-file 打进 .data，运行时位于 MEMFS 的 /res /src 下。
+#   * game/res、game/src 通过 --preload-file 打进 .data，运行时仍挂载为 /res、/src。
 if(EMSCRIPTEN)
     set(EMSCRIPTEN_USE_PORTS_FLAGS
         "-sUSE_LIBJPEG=1"
@@ -55,10 +55,10 @@ add_subdirectory(${COCOS2DX_ROOT_PATH}/cocos ${ENGINE_BINARY_PATH}/cocos/core)
 
 # script and source files info, not need to compile
 set(res_res_folders
-    "${CMAKE_CURRENT_SOURCE_DIR}/res"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/res"
     )
 set(res_src_folders
-    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     )
 if(APPLE OR VS)
     cocos_mark_multi_resources(res_res RES_TO "Resources/res" FOLDERS ${res_res_folders})
@@ -229,9 +229,9 @@ if(EMSCRIPTEN)
         "-sEXPORTED_RUNTIME_METHODS=[ccall,cwrap]"
         # 页面模板
         "--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/index.html"
-        # 把 src / res 打进 .data，运行时挂载在 MEMFS 的 /src /res
-        "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/src@/src"
-        "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/res@/res"
+        # 把 game/src、game/res 打进 .data，运行时挂载在 MEMFS 的 /src、/res
+        "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/game/src@/src"
+        "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/game/res@/res"
         )
 
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -249,11 +249,11 @@ if(EMSCRIPTEN)
     string(REPLACE ";" " " EMSCRIPTEN_LINK_FLAGS_STR "${EMSCRIPTEN_LINK_FLAGS}")
     set_target_properties(${APP_NAME} PROPERTIES LINK_FLAGS "${EMSCRIPTEN_LINK_FLAGS_STR}")
 
-    # 修改 index.html / src / res 后自动重新链接（--preload-file 的内容由链接阶段打包）
+    # 修改 index.html / game/src / game/res 后自动重新链接（--preload-file 的内容由链接阶段打包）
     # 注意：新增文件需要重新执行一次 cmake configure 才会被 glob 到
     file(GLOB_RECURSE EMSCRIPTEN_PRELOAD_FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/*"
-        "${CMAKE_CURRENT_SOURCE_DIR}/res/*"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/src/*"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/res/*"
         )
     set_property(TARGET ${APP_NAME} APPEND PROPERTY LINK_DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/index.html

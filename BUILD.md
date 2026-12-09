@@ -19,7 +19,7 @@
 
 ```bat
 robocopy "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\cocos2d-x\external\cef_binary_75.1.14+gc81164e+chromium-75.0.3770.100_windows32" ^
-         "D:\Work\Client\Cocos2dx\test\cocos2dx_lua\frameworks\cocos2d-x\external\cef_binary_75.1.14+gc81164e+chromium-75.0.3770.100_windows32" /E
+         "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\cocos2d-x\external\cef_binary_75.1.14+gc81164e+chromium-75.0.3770.100_windows32" /E
 ```
 
 这样连 `build_md\`（用 `/MD`、`/MDd` 编出来的 wrapper）一起拷过来，直接就能编译，不需要 CMake。
@@ -30,14 +30,14 @@ robocopy "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\cocos2d-x\external\cef
 
 ```bat
 :: ① 直接双击/执行根目录的 bat（内部会自动 cd，任意目录执行都可以）
-fetch-cef.bat
+tools\fetch-cef.bat
 
 :: ② 或者用 powershell，注意先切到仓库根目录
-cd /d D:\Work\Client\Cocos2dx\test\cocos2dx_lua
+cd /d D:\Work\Client\Cocos2dx\cocos2dx_lua
 powershell -ExecutionPolicy Bypass -File tools\fetch-cef.ps1
 
 :: ③ 或者直接给绝对路径（最不容易出错）
-powershell -ExecutionPolicy Bypass -File "D:\Work\Client\Cocos2dx\test\cocos2dx_lua\tools\fetch-cef.ps1"
+powershell -ExecutionPolicy Bypass -File "D:\Work\Client\Cocos2dx\cocos2dx_lua\tools\fetch-cef.ps1"
 ```
 
 > `powershell -File` 是按**当前目录**解析相对路径的；如果提示
@@ -116,7 +116,7 @@ simulator\win32\cocos2dx_lua.exe -workdir <仓库根目录>\test\cef_embedded_de
 
 | 现象 | 原因 / 处理 |
 | --- | --- |
-| `-File 形式参数的实际参数"tools\fetch-cef.ps1"不存在` | 当前目录不是仓库根目录（少了最后一级 `cocos2dx_lua`）。用 `fetch-cef.bat`，或给脚本绝对路径 |
+| `-File 形式参数的实际参数"tools\fetch-cef.ps1"不存在` | 当前目录不是仓库根目录（少了最后一级 `cocos2dx_lua`）。用 `tools\fetch-cef.bat`，或给脚本绝对路径 |
 | 脚本报 `Unexpected token '}'` / 中文乱码 | `.ps1` 必须带 UTF-8 BOM（PowerShell 5.1 默认按 GBK 读，无 BOM 会把中文注释解成乱码进而破坏语法）。仓库里的脚本已带 BOM，自己改过的话记得保留 |
 | CMake 报 `MSB6003 / DirectoryNotFoundException ... .tlog` | CEF 目录名太长，在目录里直接跑 CMake 会超过 260 字符路径限制。脚本已改为在 `%TEMP%\cef_wrapper_*` 短路径构建后拷回，直接跑脚本即可 |
 | 构建报「找不到 CEF 二进制包」 | 步骤 1 没做，或放错目录（必须是 `external\cef_binary_...`） |
