@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Classes">
@@ -12,6 +12,15 @@
     </Filter>
     <Filter Include="Classes\FairyGUI">
       <UniqueIdentifier>{b7b506c2-cc8c-4eb2-b9ed-2292eba50dd0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Classes\cef">
+      <UniqueIdentifier>{ae554731-66b6-41e4-b4ec-5aa52ede8b0e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Classes\video">
+      <UniqueIdentifier>{8b9b45a8-02ec-4ff8-bc34-93686a47529f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Classes\netplugin">
+      <UniqueIdentifier>{6f1d2c3a-7b8e-4f5a-9c0d-3e2b1a4f6c7d}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -98,6 +107,45 @@
     <ClInclude Include="..\Classes\FairyGUI-Examples\Window2.h">
       <Filter>Classes\FairyGUI</Filter>
     </ClInclude>
+    <ClInclude Include="..\Classes\cef\CefBridge.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\cef\CefBrowserApi.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\cef\CefBrowserView.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\cef\CefManager.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\cef\CefRenderApp.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\cef\CefSubProcess.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\cef\CefWindowBrowser.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\cef\lua_cef_binding.h">
+      <Filter>Classes\cef</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\video\VideoNode.h">
+      <Filter>Classes\video</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\video\VideoPlayerImpl.h">
+      <Filter>Classes\video</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\video\AudioSinkWin32.h">
+      <Filter>Classes\video</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\video\lua_video_binding.h">
+      <Filter>Classes\video</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Classes\netplugin\lua_netplugin_binding.h">
+      <Filter>Classes\netplugin</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\Classes\AppDelegate.cpp">
@@ -179,6 +227,39 @@
     <ClCompile Include="..\Classes\FairyGUI-Examples\Window2.cpp">
       <Filter>Classes\FairyGUI</Filter>
     </ClCompile>
+    <ClCompile Include="..\Classes\cef\CefBrowserView.cpp">
+      <Filter>Classes\cef</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\CefManager.cpp">
+      <Filter>Classes\cef</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\CefRenderApp.cpp">
+      <Filter>Classes\cef</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\CefWindowBrowser.cpp">
+      <Filter>Classes\cef</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\cef\lua_cef_binding.cpp">
+      <Filter>Classes\cef</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\video\VideoNode.cpp">
+      <Filter>Classes\video</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\video\VideoPlayerImpl.cpp">
+      <Filter>Classes\video</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\video\AudioSinkWin32.cpp">
+      <Filter>Classes\video</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\video\lua_video_binding.cpp">
+      <Filter>Classes\video</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\netplugin\lua_netplugin_binding.cpp">
+      <Filter>Classes\netplugin</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Classes\netplugin\NetClient.cpp">
+      <Filter>Classes\netplugin</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="game.rc">
@@ -187,5 +268,16 @@
   </ItemGroup>
   <ItemGroup>
     <Image Include="res\game.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="cef.props">
+      <Filter>Classes\cef</Filter>
+    </None>
+    <None Include="ffmpeg.props">
+      <Filter>Classes\video</Filter>
+    </None>
+    <None Include="cocos2dx_lua.manifest">
+      <Filter>Classes\cef</Filter>
+    </None>
   </ItemGroup>
 </Project>

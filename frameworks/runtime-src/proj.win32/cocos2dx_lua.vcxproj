@@ -97,7 +97,7 @@
       <SubSystem>Windows</SubSystem>
       <TargetMachine>MachineX86</TargetMachine>
       <GenerateDebugInformation>DebugFastLink</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories);$(_COCOS_LIB_PATH_WIN32_BEGIN);$(_COCOS_LIB_PATH_WIN32_END)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(OutDir);%(AdditionalLibraryDirectories);$(_COCOS_LIB_PATH_WIN32_BEGIN);$(_COCOS_LIB_PATH_WIN32_END);$(EngineRoot)plugin\libplugin</AdditionalLibraryDirectories>
       <AdditionalDependencies>libcurl.lib;%(AdditionalDependencies);$(_COCOS_LIB_WIN32_BEGIN);$(_COCOS_LIB_WIN32_END);libfairygui.lib;libplugin.lib</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>libcmt.lib</IgnoreSpecificDefaultLibraries>
       <ProgramDatabaseFile>$(ProjectDir)../../../simulator/win32/$(TargetName).pdb</ProgramDatabaseFile>
@@ -218,6 +218,7 @@
     <ClInclude Include="..\Classes\cef\CefManager.h" />
     <ClInclude Include="..\Classes\cef\CefSubProcess.h" />
     <ClInclude Include="..\Classes\cef\lua_cef_binding.h" />
+    <ClInclude Include="..\Classes\netplugin\lua_netplugin_binding.h" />
     <ClInclude Include="..\Classes\FairyGUI-Examples\BagScene.h" />
     <ClInclude Include="..\Classes\FairyGUI-Examples\BagWindow.h" />
     <ClInclude Include="..\Classes\FairyGUI-Examples\BasicsScene.h" />
@@ -253,6 +254,8 @@
     <ClCompile Include="..\Classes\video\VideoPlayerImpl.cpp" />
     <ClCompile Include="..\Classes\video\VideoNode.cpp" />
     <ClCompile Include="..\Classes\video\lua_video_binding.cpp" />
+    <ClCompile Include="..\Classes\netplugin\lua_netplugin_binding.cpp" />
+    <ClCompile Include="..\Classes\netplugin\NetClient.cpp" />
     <ClCompile Include="..\Classes\cef\CefBrowserView.cpp">
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
@@ -325,7 +328,6 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
-
   <!--
     把引擎和第三方 DLL 从 $(SolutionDir)$(Configuration).win32\ 复制到 exe 所在目录。
     原来这里是写死绝对路径的 CustomBuildStep，换目录/换机器就会失效
@@ -335,15 +337,11 @@
     <AppRunDir Condition="'$(Configuration)'=='Debug'">$(ProjectDir)..\..\..\simulator\win32</AppRunDir>
     <AppRunDir Condition="'$(Configuration)'!='Debug'">$(ProjectDir)..\..\..\publish\win32</AppRunDir>
   </PropertyGroup>
-
   <Target Name="CopyRuntimeDlls" AfterTargets="Build">
     <ItemGroup>
       <RuntimeDlls Include="$(SolutionDir)$(Configuration).win32\*.dll" />
     </ItemGroup>
     <MakeDir Directories="$(AppRunDir)" />
-    <Copy SourceFiles="@(RuntimeDlls)"
-          DestinationFolder="$(AppRunDir)"
-          SkipUnchangedFiles="true"
-          ContinueOnError="true" />
+    <Copy SourceFiles="@(RuntimeDlls)" DestinationFolder="$(AppRunDir)" SkipUnchangedFiles="true" ContinueOnError="true" />
   </Target>
 </Project>

@@ -114,6 +114,12 @@
         console.error(msg);
         pushNativeLog('ERR', msg);
       },
+      // Emscripten SOCKFS maps POSIX socket calls to browser WebSocket.
+      // Keep the scheme-only URL so SOCKFS appends the connect() addr/port.
+      websocket: {
+        url: (location.protocol === 'https:') ? 'wss://' : 'ws://',
+        subprotocol: null
+      },
       canvas: (function () {
         var canvas = document.getElementById('canvas');
         canvas.addEventListener('webglcontextlost', function (e) {

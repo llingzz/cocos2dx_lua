@@ -27,12 +27,18 @@
     <ClInclude Include="pluginmanager.h">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="netplugin.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
       <Filter>源文件</Filter>
     </ClCompile>
     <ClCompile Include="libplugin.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
+    <ClCompile Include="netplugin.cpp">
       <Filter>源文件</Filter>
     </ClCompile>
   </ItemGroup>

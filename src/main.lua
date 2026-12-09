@@ -1,5 +1,17 @@
 require "config"
 
+-- Web 端把 print 重定向到浏览器 console.log（cc.webLog 由 netplugin 在 Emscripten 下注册）
+if CC_WEB_MODE and cc.webLog then
+    print = function(...)
+        local count = select('#', ...)
+        local parts = {}
+        for i = 1, count do
+            parts[i] = tostring((select(i, ...)))
+        end
+        cc.webLog(table.concat(parts, "\t"))
+    end
+end
+
 -- Screen stats (FPS / GL verts / GL calls). Must be enabled on every platform, otherwise
 -- the numbers shown in the corner are not refreshed at all.
 cc.Director:getInstance():setDisplayStats(CC_SHOW_FPS)
@@ -31,19 +43,8 @@ cc.exports.OrderedTable = require "app.tools.OrderedTable"
 cc.exports.HLog = require "app.tools.Log"
 cc.exports.StateMachine = require "app.tools.StateMachine"
 cc.exports.EventProtocol = require "app.tools.EventProtocol"
--- 网络传输层：
---   * PC / 移动端：原生 SocketTCP / SocketUDP（luasocket）
---   * Web(wasm)  ：引擎 C++ WebSocket(cc.WebSocket) 封装，接口与事件名保持不变
---                  （浏览器没有原生 TCP/UDP，原生 socket 代码在 Web 端不加载）
-local SocketWS = require "app.tools.SocketWS"
-if CC_WEB_MODE then
-    cc.exports.SocketTCP = SocketWS.SocketTCP
-    cc.exports.SocketUDP = SocketWS.SocketUDP
-else
-    cc.exports.SocketTCP = require "app.tools.SocketTCP"
-    cc.exports.SocketUDP = require "app.tools.SocketUDP"
-end
-cc.exports.START_TIME = SocketTCP.getTime()
+cc.exports.SocketNet = require "app.tools.SocketNet"
+cc.exports.START_TIME = SocketNet.getTime()
 cc.exports.Scheduler = require "app.tools.Scheduler"
 cc.exports.HelpTools = require "app.tools.HelpTools"
 cc.exports.ResourceManager = require "app.tools.ResourceManager"
@@ -60,14 +61,8 @@ local function main()
     cc.Director:getInstance():setAnimationInterval(1/FPS)
     cc.FileUtils:getInstance():purgeCachedEntries()
     local list = cc.FileUtils:getInstance():getSearchPaths()
-    dump (list, "list")
-    if CC_SHOW_FAIRYUI_SYSTEM then
-        local HandlerSceneFairyGUI = require("src.app.scenes.SceneFairyGUI")
-        display.runScene(HandlerSceneFairyGUI.new())
-    else
-        local HandlerSceneMain = require("src.app.scenes.SceneMain")
-        display.runScene(HandlerSceneMain.new())
-    end
+    local HandlerSceneMain = require("src.app.scenes.SceneMain")
+    display.runScene(HandlerSceneMain.new())
 end
 
 local status, msg = xpcall(main, __G__TRACKBACK__)

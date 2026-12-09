@@ -27,14 +27,6 @@ function SceneMain:ctor()
     -- web:snapshot("shot.bmp") ; web:sendClick(x, y)   -- 截图 / 代码点网页
     -- web:close()                                      -- 关浏览器 + 节点摘掉 + "closed" 事件
 
-    local uiloader = cc.load('uiloader')
-    local layer = uiloader:load("res/modules/LayerTest.csb")
-    local width = display.width
-    local height = display.height
-    layer:setContentSize(width, height)
-    layer:enableNodeEvents()
-    ccui.Helper:doLayout(layer)
-    layer:addTo(self,111)
 
     -- local touchLayer = require "src.app.modules.joysticks.TouchLayer"
     -- touchLayer:new():addTo(self)
@@ -139,13 +131,14 @@ function SceneMain:onEnter()
     self.index = 0
     self.recvStr = ""
     self.eventProtocol = EventProtocol:new()
-    self.eventProtocol:addEventListener(SocketTCP.EVENT_DATA, handler(self,self.onEventTcpData), "TCP_DATA")
-    self.eventProtocol:addEventListener(SocketTCP.EVENT_CONNECTED, handler(self,self.onEventTcpConnected), "TCP_CONNECTED")
-    self.tcp = SocketTCP:create()
-    self.tcp:setEventProtocol(self.eventProtocol)
-    self.tcp:connect("127.0.0.1",8888,true)
-    self.eventProtocol:addEventListener(SocketUDP.EVENT_DATA, handler(self,self.onEventUdpData), "UDP_DATA")
-    self.udp = SocketUDP:create("127.0.0.1",8889,self.eventProtocol)
+    self.eventProtocol:addEventListener(SocketNet.EVENT_DATA, handler(self,self.onEventTcpData), "TCP_DATA")
+    self.eventProtocol:addEventListener(SocketNet.EVENT_CONNECTED, handler(self,self.onEventTcpConnected), "TCP_CONNECTED")
+    self.eventProtocol:addEventListener(SocketNet.EVENT_UDP_DATA, handler(self,self.onEventUdpData), "UDP_DATA")
+
+    self.net = SocketNet:create()
+    self.net:setEventProtocol(self.eventProtocol)
+    self.net:connectTcp("127.0.0.1", 8888, true)
+    self.net:connectUdp("127.0.0.1", 8889, false)
     -- self.co = coroutine.create(function()
     --     while true do
     --         local idx,yieldRet = coroutine.yield()
@@ -162,9 +155,7 @@ function SceneMain:onExit()
         Scheduler:unscheduleGlobal(self.tickPing)
         self.tickPing = nil
     end
-    self.tcp:disconnect()
-    self.tcp:close()
-    self.udp:close()
+    self.net:close()
     self:unscheduleUpdate()
 end
 
@@ -361,7 +352,7 @@ function SceneMain:onEventData(INdata)
             local dataInfo = protobuf.decode("pb_common.data_pong", INdata.data.data_str)
             protobuf.extract(dataInfo)
             if self.token ~= dataInfo.userid then return end
-            self.tblPong[dataInfo.idx].endtime = SocketTCP.getTime()
+            self.tblPong[dataInfo.idx].endtime = SocketNet.getTime()
         end
     end
 end
@@ -386,11 +377,12 @@ function SceneMain:sendData(INprotocal,INdata)
         data_str = INdata
     })
     local str = string.pack("<I",string.len(pData))
-    self.tcp:send(str .. pData)
+    self.net:sendTcp(str .. pData)
 end
 
 function SceneMain:sendUdpData(INprotocal,INdata,INpkLoss)
     if self.isDisconnected then return true end
+    if not self.net then return true end
     local pData = protobuf.encode('pb_common.data_head', {
         protocol_code = INprotocal,
         data_len = string.len(INdata),
@@ -400,7 +392,7 @@ function SceneMain:sendUdpData(INprotocal,INdata,INpkLoss)
     if INpkLoss and rand <= 0 then
         return true
     end
-    self.udp:send(pData)
+    self.net:sendUdp(pData)
 end
 
 function SceneMain:ping()
@@ -422,11 +414,16 @@ function SceneMain:ping()
         userid = self.token,
         idx = self.pingIdx
     }))
-    self.tblPong[self.pingIdx] = {time=SocketTCP.getTime()}
+    self.tblPong[self.pingIdx] = {time=SocketNet.getTime()}
     self.pingIdx = self.pingIdx + 1
 end
 
 function SceneMain:onKeyEventPressed(INkey,INrender)
+    if cc.KeyCode.KEY_F8 == INkey then
+        print("[SceneMain] switch to SceneWebTest")
+        display.runScene(require("src.app.scenes.SceneWebTest").new())
+        return
+    end
     if self.entity then
         self.entity:getKeyboardEvent("onKeyEventPressed",INkey)
     end
@@ -526,7 +523,7 @@ function SceneMain:convertOpeCode(INopeCode)
     if bit._and(INopeCode,0x02) > 0 then ahead = ahead - 1 end
     if bit._and(INopeCode,0x04) > 0 then rotation = rotation - 1 end
     if bit._and(INopeCode,0x08) > 0 then rotation = rotation + 1 end
-    local now = SocketTCP.getTime()
+    local now = SocketNet.getTime()
     if bit._and(INopeCode,0x10) > 0 and self.frameId - self.lastFireFrameId >= FIRE_BULLET_FRAME_INTERVAL then
         self.lastFireFrameId = self.frameId
         fire = 1
@@ -925,15 +922,12 @@ function SceneMain:checkCollision()
 end
 
 function SceneMain:simulateDisconnectAndReconnect()
-    self.tcp:disconnect()
-    self.tcp:close()
-    self.udp:close()
+    self.net:closeTcp()
+    self.net:closeUdp()
     self.isDisconnected = true
     Scheduler:performWithDelayGlobal(function()
-        self.tcp = SocketTCP:create()
-        self.tcp:setEventProtocol(self.eventProtocol)
-        self.tcp:connect("127.0.0.1",8888,true)
-        self.udp = SocketUDP:create("127.0.0.1",8889,self.eventProtocol)
+        self.net:connectTcp("127.0.0.1", 8888, true)
+        self.net:connectUdp("127.0.0.1", 8889, false)
     end,5)
 end
 

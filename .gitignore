@@ -71,6 +71,11 @@ frameworks/cocos2d-x/tools/fbx-conv/linux/
 /assistserver/redis/appendonly.aof
 /assistserver/redis/dump.rdb
 
+# assistserver 生成物 / VS 缓存
+/assistserver/vcpkg_installed/
+/assistserver/.vs/
+/assistserver/assistserver/*.vcxproj.user
+
 # ============================================================================
 #  Emscripten(Web) 构建输出
 # ============================================================================

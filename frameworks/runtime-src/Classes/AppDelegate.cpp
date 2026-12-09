@@ -30,6 +30,9 @@
 #include "video/lua_video_binding.h"
 #include "cef/lua_cef_binding.h"
 #endif
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+#include "netplugin/lua_netplugin_binding.h"
+#endif
 
 // #define USE_AUDIO_ENGINE 1
 // #define USE_SIMPLE_AUDIO_ENGINE 1
@@ -107,6 +110,10 @@ bool AppDelegate::applicationDidFinishLaunching()
     register_all_video(L);
     // register cc.CefBrowserView (CEF off-screen rendering into a scene node)
     register_all_cef(L);
+#endif
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_EMSCRIPTEN)
+    // register cc.NetClient (netplugin TCP client: create/connect/send/close)
+    register_all_netplugin(L);
 #endif
 
     register_all_packages();

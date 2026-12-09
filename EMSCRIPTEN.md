@@ -246,7 +246,7 @@ tools/web_smoke_test.js                  # 基于 CDP 的页面截图/日志冒�
 两端使用同一份公开接口 `network::WebSocket`，并通过 `Lua_web_socket.cpp` 暴露给 Lua：
 
 ```lua
-local ws = cc.WebSocket:create("ws://127.0.0.1:8888")
+local ws = cc.WebSocket:create("ws://127.0.0.1:8898")
 
 -- 二进制帧以 Lua string 回调（默认是字节数组；SocketWS 打开它以避免逐字节 table 开销）
 ws:setBinaryAsString(true)
@@ -282,7 +282,8 @@ end
 
 - **协议层不变**：TCP 通道仍是「4 字节长度头 + protobuf 二进制帧」，每个 WS 二进制帧追加到接收缓冲；
   UDP 通道一个 WS 二进制帧对应原来一个 UDP 包。
-- 服务器地址在 `config.lua`：`CC_WS_TCP_URL` / `CC_WS_UDP_URL`（默认 `ws://127.0.0.1:8888` / `:8889`）。
+- 服务器地址在 `config.lua`：`CC_WS_TCP_URL` / `CC_WS_UDP_URL`（默认 `ws://127.0.0.1:8898` / `:8899`，
+  对应 `assistserver` 的 `--ws` / `--ws-udp` 默认端口）。
 - `SocketWS` 自带断线重连（5 秒，`connect(..., true)` 时生效）与 `disconnect()` 主动断开语义。
 - 时间接口：Web 端没有 `socket.gettime()`，改用引擎新增的 `cc.getTime()`（秒，含小数）；
   `SocketTCP.getTime()` 两端都可用，`SceneMain` 已改用它。
@@ -300,13 +301,39 @@ end
 
 #### 4. 本地联调工具
 
-```powershell
-# 1) 一个依赖都没有的 WebSocket echo 服务器（监听 8888/8889，二进制原样回显）
-node tools\ws_echo_server.js
+仓库里的 `assistserver`（与 `frameworks` 同级）已经实现 WebSocket 网关
+（`websocket_codec` + `ws_server`，参考原有 `tcp_server`），可以直接替换原来的 TCP/UDP 传输：
 
-# 2) 构建 + 起页面
-powershell -ExecutionPolicy Bypass -File tools\build_web.ps1 -Serve -Port 8080
+```powershell
+# 0) 先启动 Redis（assistserver 注册用户 / 房间逻辑使用），再启动服务器
+cd assistserver\redis; .\redis-server.exe redis.windows.conf
+
+# 默认：原生 TCP/UDP 8888/8889 + WebSocket 8898/8899 同时监听
+assistserver\x64\Release\assistserver.exe --daemon
+
+# 也可以只改端口/地址：
+#   --tcp 8888 --udp 8889 --ws 8898 --ws-udp 8899 --ip 127.0.0.1
 ```
+
+WebSocket 两个端口的分工与客户端 `SocketWS` 一致：
+
+| 端口 | 应用层封装 | 对应客户端 |
+| --- | --- | --- |
+| `--ws` 8898 | 4 字节小端长度头 + `data_head`（与原生 TCP 的 `session::send` 相同） | `SocketWS.TCP`（Control 通道） |
+| `--ws-udp` 8899 | 一条 WS 消息就是一个 `data_head`（与原生 UDP 的 `udp_send` 相同） | `SocketWS.UDP`（帧通道） |
+
+服务器端的 `websocket_codec` 负责握手（RFC 6455）、掩码/分片/控制帧解析和 `(protocol, data)` 协议转换；
+`ws_server` 负责连接管理、`token` 分配、服务端主动推送（`ws_send`）。TCP/WS 共用同一个 token 分配器，
+业务层回包统一走 `send_tcp_channel` / `send_udp_channel`，因此原生客户端与 WebSocket 客户端可以同时在线。
+
+```powershell
+# 无第三方依赖的协议级测试（握手 / 掩码 / 分片 / close / 注册登录房间全流程）
+python assistserver\test\ws_test_client.py
+```
+
+页面联调（上面第 2 步构建 + 起服务后）：浏览器打开 `http://127.0.0.1:8080/cocos2dx_lua.html?autostart=1`，
+按 `F1`（登录 userid=1）即可走通 `login → join_room → ready → begin`，服务器日志会输出
+`[room] game start, begin sent to 1 player(s)`。
 
 `tools/web_smoke_test.js` 通过 Chrome DevTools Protocol 截图并抓取页面日志，用于自动化冒烟：
 
@@ -316,7 +343,7 @@ chrome --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader ^
        --remote-debugging-port=9333 --user-data-dir=%TEMP%\chrome_cdp about:blank
 
 node tools\web_smoke_test.js --url "http://127.0.0.1:8080/cocos2dx_lua.html?autostart=1" ^
-     --port 9333 --wait 10000 --out shot.png
+     --port 9333 --wait 25000 --keys "F1@6000" --out shot.png
 ```
 
 ---
@@ -338,7 +365,7 @@ node tools\web_smoke_test.js --url "http://127.0.0.1:8080/cocos2dx_lua.html?auto
 | 左下角 `GL verts` / `GL calls` 一直变大 | **不正常**。它们是"每帧"统计，正常情况下应稳定波动。原因：脚本报错导致没有 running scene，而 `Director::drawScene` 原来只在有场景时才清零计数器。现已改为在每帧末尾快照 + 清零（`Director` / `Renderer`），并修好了 Web 端场景跑不起来的问题 |
 | PC 端报 `C1020: 意外的 #endif` | 引擎源码里的 UTF-8 中文注释被 MSVC 按 GBK 解析，注释吞掉了行尾换行。已给 `libcocos2d` / `libluacocos2d` 加 `/utf-8`（CMake 的 MSVC 分支也加了），并把这些引擎注释改成 ASCII |
 | PC 端 `LNK1181: 无法打开 libluacocos2d.lib` | 上面的 `C1020` 导致库没编出来，修复编译错误后重新生成即可 |
-| WebSocket 连不上 / 一直重连 | 检查 `config.lua` 的 `CC_WS_TCP_URL` / `CC_WS_UDP_URL` 是否指向可用的 WS 网关；本地可用 `node tools\ws_echo_server.js` 先验证客户端链路 |
+| WebSocket 连不上 / 一直重连 | 检查 `config.lua` 的 `CC_WS_TCP_URL` / `CC_WS_UDP_URL`（默认 8898/8899）是否与 `assistserver --ws/--ws-udp` 一致；服务端未启动时客户端会每 5 秒重连 |
 
 ---
 
@@ -346,8 +373,10 @@ node tools\web_smoke_test.js --url "http://127.0.0.1:8080/cocos2dx_lua.html?auto
 
 引擎/构建层已经打通，网络也已切到 WebSocket。要让这个 **联机**demo 真正跑完整流程，还需要：
 
-1. **服务端 WebSocket 网关**：当前 `SocketTCP` / `SocketUDP` 只是协议层不变的传输替换，
-   需要服务端（或网关）在 `CC_WS_TCP_URL` / `CC_WS_UDP_URL` 上提供同样的二进制帧收发。
+1. **服务端 WebSocket 网关**：已完成。`assistserver` 新增 `websocket/websocket_codec`（RFC 6455 握手/帧编解码 +
+   应用层 `data_head` 协议转换）和 `websocket/ws_server`（参考 `tcp_server` 的连接管理、token、主动推送），
+   默认监听 8898（TCP 通道）/ 8899（UDP 通道）；原生 TCP/UDP 与 WebSocket 可以同时在线，
+   业务回包按 token 自动路由。详见 `assistserver/Readme.txt` 与 `assistserver/test/ws_test_client.py`。
 2. **协议序列化**：pbc 已编进 wasm，`protobuf.register` 可用（启动时已读取 `pb_common.pb`）。
 3. **原生插件**：PC 端 `cef`（内嵌浏览器）、`video`（FFmpeg）、`plugin`（渠道 SDK）在 Web 端没有，
    `AppDelegate` 只给 Win32 注册，`SceneMain` 里 F4 打开 CEF 的分支也已按 `CC_WEB_MODE` 屏蔽；

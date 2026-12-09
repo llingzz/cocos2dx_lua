@@ -141,7 +141,16 @@ elseif(APPLE)
     endif()
     list(APPEND GAME_SOURCE ${cc_common_res})
 elseif(EMSCRIPTEN)
-    list(APPEND GAME_SOURCE ${RUNTIME_SRC_ROOT}/proj.emscripten/main.cpp)
+    list(APPEND GAME_SOURCE
+         ${RUNTIME_SRC_ROOT}/proj.emscripten/main.cpp
+         ${COCOS2DX_ROOT_PATH}/plugin/libplugin/netplugin.cpp
+         ${RUNTIME_SRC_ROOT}/Classes/netplugin/NetClient.cpp
+         ${RUNTIME_SRC_ROOT}/Classes/netplugin/lua_netplugin_binding.cpp
+         )
+    include_directories(
+         ${COCOS2DX_ROOT_PATH}/plugin/libplugin
+         ${RUNTIME_SRC_ROOT}/Classes/netplugin
+         )
 endif()
 
 set(APP_SRC ${GAME_HEADER} ${GAME_SOURCE})
