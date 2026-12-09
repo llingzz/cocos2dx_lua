@@ -9,7 +9,7 @@
 
 本仓库上实际验证过的内容：
 
-- `tools\build_web.ps1 -Clean` 从零构建通过（Release/Debug 均可）；
+- `tools\cef\build_web.ps1 -Clean` 从零构建通过（Release/Debug 均可）；
 - 产物 `cocos2dx_lua.{html,js,wasm,data}`：Release 下 wasm ≈ 6.6 MB、data ≈ 13 MB；
 - 用 Chrome(headless) 打开 `...html?autostart=1`：引擎初始化、Lua 脚本加载、WebGL 渲染正常，
   稳定 **60 FPS**（页面持续出帧时）；
@@ -63,13 +63,13 @@ ninja --version
 
 ```powershell
 # Release（默认）
-powershell -ExecutionPolicy Bypass -File tools\build_web.ps1
+powershell -ExecutionPolicy Bypass -File tools\cef\build_web.ps1
 
 # Debug（带 -g、ASSERTIONS）
-powershell -ExecutionPolicy Bypass -File tools\build_web.ps1 -Configuration Debug
+powershell -ExecutionPolicy Bypass -File tools\cef\build_web.ps1 -Configuration Debug
 
 # 清理重编 + 编完直接起本地服务
-powershell -ExecutionPolicy Bypass -File tools\build_web.ps1 -Clean -Serve -Port 8080
+powershell -ExecutionPolicy Bypass -File tools\cef\build_web.ps1 -Clean -Serve -Port 8080
 ```
 
 ### 2. 手动命令
@@ -104,7 +104,7 @@ ninja -j 16
 ## 三、本地运行
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\serve_web.ps1 -Port 8080
+powershell -ExecutionPolicy Bypass -File tools\cef\serve_web.ps1 -Port 8080
 # 或：cd emscripten-build\bin\cocos2dx_lua; python -m http.server 8080
 ```
 
@@ -208,7 +208,7 @@ tools/web_smoke_test.js                  # 基于 CDP 的页面截图/日志冒�
 | `game/src/main.lua` | Web 端统一使用 `SocketNet`（内部 TCP/UDP），跳过 LuaDebug，`START_TIME` 改用 `SocketNet.getTime()` |
 | `game/src/app/tools/SocketNet.lua`（新增） | 统一封装 TCP/UDP 的 SocketNet 兼容层（事件名/接口不变） |
 | `game/src/app/scenes/SceneMain.lua` | `socket.gettime()` → `SocketTCP.getTime()`；F4 的 CEF 调用在 Web 端屏蔽 |
-| `tools/build_web.ps1`、`tools/serve_web.ps1`（新增） | 一键构建 / 一键本地服务 |
+| `tools\cef\build_web.ps1`、`tools\cef\serve_web.ps1`（新增） | 一键构建 / 一键本地服务 |
 | `tools/ws_echo_server.js`、`tools/web_smoke_test.js`（新增） | 本地 WebSocket echo 服务端；CDP 截图/日志冒烟测试 |
 | `.gitignore` | 忽略 `/emscripten-build*/`；不再忽略 `external/*/prebuilt/emscripten/` |
 | `EMSCRIPTEN.md`（新增） | 本文档 |
@@ -356,7 +356,7 @@ node tools\web_smoke_test.js --url "http://127.0.0.1:8080/cocos2dx_lua.html?auto
 | `.wasm` 加载失败、MIME 警告 | 服务器 `.wasm` 要返回 `application/wasm`；Nginx 加 `types { application/wasm wasm; }` |
 | 页面中文乱码 | `index.html` 保持纯 ASCII（中文用 `decodeURIComponent('%E6%AD%A3...')` 生成）。emcc 在非 UTF-8 代码页的 Windows 上压缩 shell 时会按系统编码重写中文，这是绕过办法 |
 | 改了 `game/res/` / `game/src/` 但页面没变化 | `--preload-file` 的内容在链接阶段打包，ninja 已把 `game/src`、`game/res` 设为 `LINK_DEPENDS`；**新增文件**需重新跑一次 `emcmake cmake`（glob 在 configure 时执行） |
-| 改了 `index.html` 没生效 | 同上，重新链接即可（`tools\build_web.ps1` 会处理） |
+| 改了 `index.html` 没生效 | 同上，重新链接即可（`tools\cef\build_web.ps1` 会处理） |
 | `ninja: error: ... libbox2d.a` | `prebuilt/emscripten` 下的静态库缺失或被 `.gitignore` 忽略，确认这两个 `.a` 存在 |
 | 第三方库链接报 ABI/undefined | 静态库与 emsdk 版本/优化级别不一致，用同一 emsdk 重新编译 `libbox2d.a` / `libchipmunk.a` |
 | 浏览器提示内存不足 | 调整 `CMakeLists.txt` 中 `-sINITIAL_MEMORY` / `-sMAXIMUM_MEMORY`；大资源建议改成分包/按需加载而不是全量 `--preload-file` |

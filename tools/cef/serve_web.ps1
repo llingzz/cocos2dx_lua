@@ -1,9 +1,9 @@
-﻿# ============================================================================
+# ============================================================================
 #  启动本地静态服务器，跑 emscripten 构建产物
 #
 #  用法：
-#    powershell -ExecutionPolicy Bypass -File tools\serve_web.ps1
-#    powershell -ExecutionPolicy Bypass -File tools\serve_web.ps1 -Port 8080
+#    powershell -ExecutionPolicy Bypass -File tools\cef\serve_web.ps1
+#    powershell -ExecutionPolicy Bypass -File tools\cef\serve_web.ps1 -Port 8080
 # ============================================================================
 [CmdletBinding()]
 param(
@@ -15,14 +15,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$Root = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
+$Root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSCommandPath))
 if (-not $BuildDir) {
     $BuildDir = Join-Path $Root 'emscripten-build\bin\cocos2dx_lua'
 }
 
 $entry = Join-Path $BuildDir 'cocos2dx_lua.html'
 if (-not (Test-Path $entry)) {
-    throw "找不到 $entry，请先执行 tools\build_web.ps1 构建。"
+    throw "找不到 $entry，请先执行 tools\cef\build_web.ps1 构建。"
 }
 
 $python = Get-Command python -ErrorAction SilentlyContinue

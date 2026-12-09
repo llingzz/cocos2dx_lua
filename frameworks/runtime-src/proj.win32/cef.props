@@ -42,7 +42,7 @@
 
   <Target Name="CheckCefPresence" BeforeTargets="ClCompile"
           Condition="!Exists('$(CefRoot)\include\cef_app.h')">
-    <Error Text="找不到 CEF 二进制包: $(CefRoot)&#10;仓库里不包含 CEF（约 1 GB），请先执行： powershell -ExecutionPolicy Bypass -File tools\fetch-cef.ps1&#10;（或把 cef_binary_75.1.14+gc81164e+chromium-75.0.3770.100_windows32 手工放到 frameworks\cocos2d-x\external\ 下）" />
+    <Error Text="找不到 CEF 二进制包: $(CefRoot)&#10;仓库里不包含 CEF（约 1 GB），请先执行： powershell -ExecutionPolicy Bypass -File tools\cef\fetch-cef.ps1&#10;（或把 cef_binary_75.1.14+gc81164e+chromium-75.0.3770.100_windows32 手工放到 frameworks\cocos2d-x\external\ 下）" />
   </Target>
 
   <Target Name="CheckCefWrapper" BeforeTargets="ClCompile"

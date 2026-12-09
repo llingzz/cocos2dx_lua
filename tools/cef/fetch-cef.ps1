@@ -1,7 +1,7 @@
-﻿# 拉取 CEF 75 二进制包并编译与本工程 /MD 兼容的 libcef_dll_wrapper
+# 拉取 CEF 75 二进制包并编译与本工程 /MD 兼容的 libcef_dll_wrapper
 #
 # 用法（在仓库根目录执行）：
-#   powershell -ExecutionPolicy Bypass -File tools\fetch-cef.ps1
+#   powershell -ExecutionPolicy Bypass -File tools\cef\fetch-cef.ps1
 #
 # 参数：
 #   -Archive <path>   用本地已下载的 cef_binary_*.tar.bz2 / .7z / .zip，不联网
@@ -23,7 +23,7 @@ $cefVersion = "75.1.14+gc81164e+chromium-75.0.3770.100"
 $cefFolder = "cef_binary_${cefVersion}_windows32"
 $cefUrl = "https://cef-builds.spotifycdn.com/$cefFolder.tar.bz2"
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $destRoot = Join-Path $repoRoot "frameworks\cocos2d-x\external"
 $dest = Join-Path $destRoot $cefFolder
 

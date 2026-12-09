@@ -7,7 +7,7 @@
 首次拉代码后执行：
 
 ```bat
-powershell -ExecutionPolicy Bypass -File tools\fetch-cef.ps1
+powershell -ExecutionPolicy Bypass -File tools\cef\fetch-cef.ps1
 ```
 
 脚本会：下载官方 CEF 75 包 → 解压到 `frameworks\cocos2d-x\external\` →

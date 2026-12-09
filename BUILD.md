@@ -3,7 +3,7 @@
 > 仓库里**不包含** CEF 二进制包（约 1 GB）和任何构建产物，首次拉代码后要先补依赖再编译。
 >
 > 需要 **Web(Emscripten/WebAssembly)** 版本时，见 [EMSCRIPTEN.md](EMSCRIPTEN.md)：
-> 一条命令 `powershell -ExecutionPolicy Bypass -File tools\build_web.ps1` 即可构建，
+> 一条命令 `powershell -ExecutionPolicy Bypass -File tools\cef\build_web.ps1` 即可构建，
 > 产物在 `emscripten-build\bin\cocos2dx_lua\`。
 
 ## 0. 环境要求
@@ -30,18 +30,18 @@ robocopy "D:\Work\Client\Cocos2dx\cocos2dx_lua\frameworks\cocos2d-x\external\cef
 
 ```bat
 :: ① 直接双击/执行根目录的 bat（内部会自动 cd，任意目录执行都可以）
-tools\fetch-cef.bat
+tools\cef\fetch-cef.bat
 
 :: ② 或者用 powershell，注意先切到仓库根目录
 cd /d D:\Work\Client\Cocos2dx\cocos2dx_lua
-powershell -ExecutionPolicy Bypass -File tools\fetch-cef.ps1
+powershell -ExecutionPolicy Bypass -File tools\cef\fetch-cef.ps1
 
 :: ③ 或者直接给绝对路径（最不容易出错）
-powershell -ExecutionPolicy Bypass -File "D:\Work\Client\Cocos2dx\cocos2dx_lua\tools\fetch-cef.ps1"
+powershell -ExecutionPolicy Bypass -File "D:\Work\Client\Cocos2dx\cocos2dx_lua\tools\cef\fetch-cef.ps1"
 ```
 
 > `powershell -File` 是按**当前目录**解析相对路径的；如果提示
-> `-File 形式参数的实际参数"tools\fetch-cef.ps1"不存在`，就是当前目录不对（常见是少了最后一级 `cocos2dx_lua`）。
+> `-File 形式参数的实际参数"tools\cef\fetch-cef.ps1"不存在`，就是当前目录不对（常见是少了最后一级 `cocos2dx_lua`）。
 
 脚本行为：
 - 目录里已经有 `include\cef_app.h` → 跳过下载；
@@ -116,11 +116,11 @@ simulator\win32\cocos2dx_lua.exe -workdir <仓库根目录>\test\cef_embedded_de
 
 | 现象 | 原因 / 处理 |
 | --- | --- |
-| `-File 形式参数的实际参数"tools\fetch-cef.ps1"不存在` | 当前目录不是仓库根目录（少了最后一级 `cocos2dx_lua`）。用 `tools\fetch-cef.bat`，或给脚本绝对路径 |
+| `-File 形式参数的实际参数"tools\cef\fetch-cef.ps1"不存在` | 当前目录不是仓库根目录（少了最后一级 `cocos2dx_lua`）。用 `tools\cef\fetch-cef.bat`，或给脚本绝对路径 |
 | 脚本报 `Unexpected token '}'` / 中文乱码 | `.ps1` 必须带 UTF-8 BOM（PowerShell 5.1 默认按 GBK 读，无 BOM 会把中文注释解成乱码进而破坏语法）。仓库里的脚本已带 BOM，自己改过的话记得保留 |
 | CMake 报 `MSB6003 / DirectoryNotFoundException ... .tlog` | CEF 目录名太长，在目录里直接跑 CMake 会超过 260 字符路径限制。脚本已改为在 `%TEMP%\cef_wrapper_*` 短路径构建后拷回，直接跑脚本即可 |
 | 构建报「找不到 CEF 二进制包」 | 步骤 1 没做，或放错目录（必须是 `external\cef_binary_...`） |
-| 构建报「找不到 libcef_dll_wrapper.lib」 | 拷来的包没带 `build_md\` → 跑 `tools\fetch-cef.ps1` 重编，或从旧机器再拷 `build_md` |
+| 构建报「找不到 libcef_dll_wrapper.lib」 | 拷来的包没带 `build_md\` → 跑 `tools\cef\fetch-cef.ps1` 重编，或从旧机器再拷 `build_md` |
 | `LNK2038 RuntimeLibrary 'MT_StaticRelease' doesn't match 'MD_DynamicRelease'` | 用了官方 `/MT` wrapper → 必须用 `build_md\` 里的 `/MD` 版本 |
 | exe 双击没反应 / 秒退，没有窗口 | `simulator\win32` 缺 `libcocos2d.dll` 等引擎 DLL → 看构建日志里 `CopyRuntimeDlls` 是否执行；也可手动 `xcopy proj.win32\Debug.win32\*.dll simulator\win32\` |
 | 网页白屏 | 缺 `cef.pak` / `locales\` / `icudtl.dat`，或 exe 清单缺 `supportedOS`（`cocos2dx_lua.manifest` 已随工程编译进去） |

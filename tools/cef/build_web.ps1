@@ -1,10 +1,10 @@
-﻿# ============================================================================
+# ============================================================================
 #  一键构建 Web(Emscripten/WebAssembly) 版本
 #
 #  用法（在仓库根目录或任意目录执行都可）：
-#    powershell -ExecutionPolicy Bypass -File tools\build_web.ps1
-#    powershell -ExecutionPolicy Bypass -File tools\build_web.ps1 -Configuration Debug
-#    powershell -ExecutionPolicy Bypass -File tools\build_web.ps1 -Clean -Serve
+#    powershell -ExecutionPolicy Bypass -File tools\cef\build_web.ps1
+#    powershell -ExecutionPolicy Bypass -File tools\cef\build_web.ps1 -Configuration Debug
+#    powershell -ExecutionPolicy Bypass -File tools\cef\build_web.ps1 -Clean -Serve
 #
 #  产物：emscripten-build\bin\cocos2dx_lua\cocos2dx_lua.{html,js,wasm,data}
 # ============================================================================
@@ -30,7 +30,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # 仓库根目录 = 本脚本所在目录的上一级
-$Root = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
+$Root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSCommandPath))
 $BuildDir = Join-Path $Root 'emscripten-build'
 
 function Write-Step([string]$Text) {
