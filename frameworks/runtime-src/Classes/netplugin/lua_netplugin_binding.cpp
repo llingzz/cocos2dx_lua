@@ -402,6 +402,26 @@ int lua_web_log(lua_State* L)
     }, text, static_cast<int>(length));
     return 0;
 }
+
+// cc.webQuery(name): 读取浏览器 URL 的 query 参数（Web 端调试/自动化入口使用）
+int lua_web_query(lua_State* L)
+{
+    const char* name = luaL_checkstring(L, 1);
+    char buffer[1024] = {0};
+    EM_ASM({
+        var key = UTF8ToString($0);
+        var match = new RegExp('[?&]' + key + '=([^&]*)').exec(window.location.search);
+        if (match) {
+            stringToUTF8(decodeURIComponent(match[1]), $1, $2);
+        }
+    }, name, buffer, static_cast<int>(sizeof(buffer)));
+
+    if (buffer[0] != '\0')
+        lua_pushstring(L, buffer);
+    else
+        lua_pushnil(L);
+    return 1;
+}
 #endif
 
 int register_all_netplugin(lua_State* L)
@@ -426,6 +446,10 @@ int register_all_netplugin(lua_State* L)
     // cc.webLog(text): write directly to browser console (used to override Lua print in Web mode).
     lua_pushcfunction(L, lua_web_log);
     lua_setfield(L, -2, "webLog");
+
+    // cc.webQuery(name): read URL query parameter (debug / automation entry on Web).
+    lua_pushcfunction(L, lua_web_query);
+    lua_setfield(L, -2, "webQuery");
 #endif
 
     lua_newtable(L);

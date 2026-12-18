@@ -2,19 +2,24 @@ local scheduler = require("app.tools.Scheduler")
 
 local SOCKET_RECONNECT_TIME = 5
 
--- netplugin unified facade:
---   TCP: native TCP / Web WebSocket (cc.NetClient)
---   UDP: native UDP (cc.NetUdp) / Web NetClient over assistserver WS (8898)
+-- 一个 SocketNet 只对应一个连接：
+--   SocketNet:create("tcp") / SocketNet:create("udp")
+--
+-- 原生：
+--   tcp -> cc.NetClient
+--   udp -> cc.NetUdp
+-- Web：
+--   tcp/udp 都走 cc.NetClient（Emscripten SOCKFS -> WebSocket）
 local SocketNet = class("SocketNet")
 
-SocketNet.EVENT_DATA                = "SOCKET_DATA"            -- TCP
-SocketNet.EVENT_UDP_DATA            = "SOCKET_UDP_DATA"        -- UDP
-SocketNet.EVENT_CLOSE               = "SOCKET_CLOSE"
-SocketNet.EVENT_CLOSED              = "SOCKET_CLOSED"
-SocketNet.EVENT_CONNECTED           = "SOCKET_CONNECTED"       -- TCP
-SocketNet.EVENT_UDP_CONNECTED       = "SOCKET_UDP_CONNECTED"   -- UDP
-SocketNet.EVENT_CONNECT_FAILURE     = "SOCKET_CONNECT_FAILURE"
-SocketNet.EVENT_UDP_CONNECT_FAILURE = "SOCKET_UDP_CONNECT_FAILURE"
+SocketNet.TCP = "tcp"
+SocketNet.UDP = "udp"
+
+SocketNet.EVENT_DATA            = "SOCKET_DATA"
+SocketNet.EVENT_CONNECTED       = "SOCKET_CONNECTED"
+SocketNet.EVENT_CONNECT_FAILURE = "SOCKET_CONNECT_FAILURE"
+SocketNet.EVENT_CLOSE           = "SOCKET_CLOSE"
+SocketNet.EVENT_CLOSED          = "SOCKET_CLOSED"
 
 function SocketNet.getTime()
     if cc.getTime then
@@ -54,30 +59,26 @@ local function resolvePort(port)
     return 8898
 end
 
-function SocketNet:ctor(host, port, retryConnectWhenFailure)
-    self.eventProtocol = nil
-    self.name = "SocketNet"
-
-    -- TCP
-    self.host = host
-    self.port = port
-    self.client = nil
-    self.isRetryConnect = retryConnectWhenFailure
-    self.isConnected = false
-    self.reconnectScheduler = nil
-
-    -- UDP
-    self.udpHost = nil
-    self.udpPort = nil
-    self.udpClient = nil
-    self.udpConnected = false
-    self.isRetryConnectUdp = false
-    self.udpReconnectScheduler = nil
+local function normalizeKind(kind)
+    if kind == SocketNet.UDP or kind == false then
+        return SocketNet.UDP
+    end
+    return SocketNet.TCP
 end
 
-function SocketNet:setEventProtocol(eventProtocol)
-    self.eventProtocol = eventProtocol
-    return self
+function SocketNet:ctor(kind)
+    self.kind = normalizeKind(kind)
+    self.name = self.kind == SocketNet.UDP and "SocketNet(udp)" or "SocketNet(tcp)"
+
+    self.host = nil
+    self.port = nil
+    self.client = nil
+    self.isConnected = false
+    self.isRetryConnect = false
+
+    self.reconnectScheduler = nil
+    self.onData = nil
+    self.onEvent = nil
 end
 
 function SocketNet:setName(name)
@@ -85,15 +86,31 @@ function SocketNet:setName(name)
     return self
 end
 
-function SocketNet:setTickTime(time) return self end
-function SocketNet:setReconnTime(time) return self end
-function SocketNet:setConnFailTime(time) return self end
+-- 收包回调：tcp 收到完整帧（4 字节长度 + data_head）；udp 收到完整 data_head
+function SocketNet:setCallback(callback)
+    self.onData = callback
+    return self
+end
 
---------------------------------------------------------------------
--- TCP
---------------------------------------------------------------------
+-- 连接/错误/关闭回调
+function SocketNet:setEventCallback(callback)
+    self.onEvent = callback
+    return self
+end
 
-function SocketNet:connectTcp(host, port, retryConnectWhenFailure)
+function SocketNet:getKind()
+    return self.kind
+end
+
+function SocketNet:isTcp()
+    return self.kind == SocketNet.TCP
+end
+
+function SocketNet:isUdp()
+    return self.kind == SocketNet.UDP
+end
+
+function SocketNet:connect(host, port, retryConnectWhenFailure)
     if host then self.host = host end
     if port then self.port = port end
     if retryConnectWhenFailure ~= nil then
@@ -104,9 +121,20 @@ function SocketNet:connectTcp(host, port, retryConnectWhenFailure)
     self:_closeClient()
 
     local connectPort = resolvePort(self.port)
-    printInfo("[%s] connect tcp %s:%s (netplugin)", self.name, tostring(self.host), tostring(connectPort))
+    printInfo("[%s] connect %s:%s", self.name, tostring(self.host), tostring(connectPort))
 
-    local client = cc.NetClient.create(self.host, connectPort)
+    local client
+    if self.kind == SocketNet.UDP and not CC_WEB_MODE then
+        if not cc.NetUdp then
+            print("[SocketNet] cc.NetUdp is not available")
+            self:_onConnectFailure()
+            return
+        end
+        client = cc.NetUdp.create(self.host, connectPort)
+    else
+        client = cc.NetClient.create(self.host, connectPort)
+    end
+
     if not client then
         self:_onConnectFailure()
         return
@@ -116,32 +144,18 @@ function SocketNet:connectTcp(host, port, retryConnectWhenFailure)
     client:setCallback(function(event)
         if event.name == "connect" then
             self.isConnected = true
-            if self.eventProtocol then
-                self.eventProtocol:dispatchEvent({
-                    name = SocketNet.EVENT_CONNECTED,
-                    channel = "tcp",
-                })
-            end
+            self:_dispatch(SocketNet.EVENT_CONNECTED)
         elseif event.name == "data" then
             local data = event.data or ""
-            local frame = frameLength(#data) .. data
-            if self.eventProtocol then
-                self.eventProtocol:dispatchEvent({
-                    name = SocketNet.EVENT_DATA,
-                    channel = "tcp",
-                    data = frame,
-                    partial = nil,
-                    body = frame,
-                })
+            if self.kind == SocketNet.TCP then
+                data = frameLength(#data) .. data
+            end
+            if self.onData then
+                self.onData(data)
             end
         elseif event.name == "error" then
             self.isConnected = false
-            if self.eventProtocol then
-                self.eventProtocol:dispatchEvent({
-                    name = SocketNet.EVENT_CONNECT_FAILURE,
-                    channel = "tcp",
-                })
-            end
+            self:_dispatch(SocketNet.EVENT_CONNECT_FAILURE, event.graceful)
             self:_scheduleReconnect()
         end
     end)
@@ -149,44 +163,53 @@ function SocketNet:connectTcp(host, port, retryConnectWhenFailure)
     client:connect()
 end
 
--- legacy TCP alias
-function SocketNet:connect(host, port, retryConnectWhenFailure)
-    return self:connectTcp(host, port, retryConnectWhenFailure)
-end
-
-function SocketNet:sendTcp(frame)
+function SocketNet:send(data)
     if not self.client or not self.isConnected then
         return false
     end
 
-    local payload = frame
-    local length = littleEndianLength(frame)
-    if length and length == #frame - 4 then
-        payload = string.sub(frame, 5)
+    local payload = data
+    if self.kind == SocketNet.TCP then
+        local length = littleEndianLength(data)
+        if length and length == #data - 4 then
+            payload = string.sub(data, 5)
+        end
     end
 
     self.client:send(0, payload, false)
     return true
 end
 
--- legacy TCP alias
-function SocketNet:send(frame)
-    return self:sendTcp(frame)
-end
-
-function SocketNet:isTcpConnected()
-    return self.isConnected
-end
-
-function SocketNet:reconnectTcp()
-    return self:connectTcp(self.host, self.port, self.isRetryConnect)
-end
-
-function SocketNet:closeTcp()
+function SocketNet:close()
     self.isRetryConnect = false
     self:_cancelReconnect()
     self:_closeClient()
     self.isConnected = false
+    self:_dispatch(SocketNet.EVENT_CLOSE)
+end
+
+function SocketNet:disconnect()
+    self.isRetryConnect = false
+    self:_cancelReconnect()
+    self:_closeClient()
+    self.isConnected = false
+    self:_dispatch(SocketNet.EVENT_CLOSED)
+end
+
+function SocketNet:isClosed()
+    return self.client == nil
+end
+
+function SocketNet:_dispatch(name, graceful)
+    if not self.onEvent then
+        return
+    end
+    self.onEvent({
+        name = name,
+        kind = self.kind,
+        channel = self.kind,
+        graceful = graceful,
+    })
 end
 
 function SocketNet:_closeClient()
@@ -206,12 +229,7 @@ end
 
 function SocketNet:_onConnectFailure()
     self.isConnected = false
-    if self.eventProtocol then
-        self.eventProtocol:dispatchEvent({
-            name = SocketNet.EVENT_CONNECT_FAILURE,
-            channel = "tcp",
-        })
-    end
+    self:_dispatch(SocketNet.EVENT_CONNECT_FAILURE)
     self:_scheduleReconnect()
 end
 
@@ -219,178 +237,13 @@ function SocketNet:_scheduleReconnect()
     if not self.isRetryConnect or self.reconnectScheduler then
         return
     end
-    printInfo("[%s] tcp reconnect after %d s", self.name, SOCKET_RECONNECT_TIME)
+    printInfo("[%s] reconnect after %d s", self.name, SOCKET_RECONNECT_TIME)
     self.reconnectScheduler = scheduler:performWithDelayGlobal(function()
         self.reconnectScheduler = nil
         if self.isRetryConnect then
-            self:connectTcp()
+            self:connect()
         end
     end, SOCKET_RECONNECT_TIME)
-end
-
---------------------------------------------------------------------
--- UDP
---------------------------------------------------------------------
-
-local function resolveUdpPort(port)
-    if not CC_WEB_MODE then
-        return port
-    end
-    -- Web UDP uses the same WS/TCP port as the reliable channel.
-    return resolvePort(port)
-end
-
-function SocketNet:connectUdp(host, port, retryConnectWhenFailure)
-    if host then self.udpHost = host end
-    if port then self.udpPort = port end
-    self.isRetryConnectUdp = retryConnectWhenFailure and true or false
-
-    self:_cancelUdpReconnect()
-    self:_closeUdpClient()
-
-    local connectPort = resolveUdpPort(self.udpPort)
-    printInfo("[%s] connect udp %s:%s (netplugin)", self.name,
-        tostring(self.udpHost), tostring(connectPort))
-
-    local client
-    if CC_WEB_MODE then
-        -- Browser has no UDP: carry UDP payloads over the TCP-translated
-        -- WebSocket; assistserver routes protocol_frame/protocol_ping to UDP.
-        client = cc.NetClient.create(self.udpHost, connectPort)
-    else
-        if not cc.NetUdp then
-            print("[SocketNet] cc.NetUdp is not available")
-            self:_onUdpConnectFailure()
-            return
-        end
-        client = cc.NetUdp.create(self.udpHost, connectPort)
-    end
-
-    if not client then
-        self:_onUdpConnectFailure()
-        return
-    end
-
-    self.udpClient = client
-    client:setCallback(function(event)
-        if event.name == "connect" then
-            self.udpConnected = true
-            if self.eventProtocol then
-                self.eventProtocol:dispatchEvent({
-                    name = SocketNet.EVENT_UDP_CONNECTED,
-                    channel = "udp",
-                })
-            end
-        elseif event.name == "data" then
-            if self.eventProtocol then
-                self.eventProtocol:dispatchEvent({
-                    name = SocketNet.EVENT_UDP_DATA,
-                    channel = "udp",
-                    data = event.data or "",
-                })
-            end
-        elseif event.name == "error" then
-            self.udpConnected = false
-            if self.eventProtocol then
-                self.eventProtocol:dispatchEvent({
-                    name = SocketNet.EVENT_UDP_CONNECT_FAILURE,
-                    channel = "udp",
-                })
-            end
-            self:_scheduleUdpReconnect()
-        end
-    end)
-
-    client:connect()
-end
-
-function SocketNet:sendUdp(data)
-    if not self.udpClient or not self.udpConnected then
-        return false
-    end
-
-    -- Native cc.NetUdp sends one raw datagram.
-    -- Web cc.NetClient adds the 4-byte length prefix on TCP/WS.
-    self.udpClient:send(0, data, false)
-    return true
-end
-
-function SocketNet:isUdpConnected()
-    return self.udpConnected
-end
-
-function SocketNet:reconnectUdp()
-    return self:connectUdp(self.udpHost, self.udpPort, self.isRetryConnectUdp)
-end
-
-function SocketNet:closeUdp()
-    self.isRetryConnectUdp = false
-    self:_cancelUdpReconnect()
-    self:_closeUdpClient()
-    self.udpConnected = false
-end
-
-function SocketNet:_closeUdpClient()
-    local client = self.udpClient
-    self.udpClient = nil
-    if client then
-        client:close()
-    end
-end
-
-function SocketNet:_cancelUdpReconnect()
-    if self.udpReconnectScheduler then
-        scheduler:unscheduleGlobal(self.udpReconnectScheduler)
-        self.udpReconnectScheduler = nil
-    end
-end
-
-function SocketNet:_onUdpConnectFailure()
-    self.udpConnected = false
-    if self.eventProtocol then
-        self.eventProtocol:dispatchEvent({
-            name = SocketNet.EVENT_UDP_CONNECT_FAILURE,
-            channel = "udp",
-        })
-    end
-    self:_scheduleUdpReconnect()
-end
-
-function SocketNet:_scheduleUdpReconnect()
-    if not self.isRetryConnectUdp or self.udpReconnectScheduler then
-        return
-    end
-    printInfo("[%s] udp reconnect after %d s", self.name, SOCKET_RECONNECT_TIME)
-    self.udpReconnectScheduler = scheduler:performWithDelayGlobal(function()
-        self.udpReconnectScheduler = nil
-        if self.isRetryConnectUdp then
-            self:connectUdp()
-        end
-    end, SOCKET_RECONNECT_TIME)
-end
-
---------------------------------------------------------------------
--- lifecycle
---------------------------------------------------------------------
-
-function SocketNet:close()
-    self:closeTcp()
-    self:closeUdp()
-    if self.eventProtocol then
-        self.eventProtocol:dispatchEvent({ name = SocketNet.EVENT_CLOSE })
-    end
-end
-
-function SocketNet:disconnect()
-    self:closeTcp()
-    self:closeUdp()
-    if self.eventProtocol then
-        self.eventProtocol:dispatchEvent({ name = SocketNet.EVENT_CLOSED })
-    end
-end
-
-function SocketNet:isClosed()
-    return self.client == nil and self.udpClient == nil
 end
 
 return SocketNet

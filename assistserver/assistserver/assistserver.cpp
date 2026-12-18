@@ -1,4 +1,4 @@
-﻿// assistserver.cpp : 此文件包含 "main" 函数。程序执行将在此处开始并结束。
+// assistserver.cpp : 此文件包含 "main" 函数。程序执行将在此处开始并结束。
 //
 
 #include <iostream>
@@ -1002,15 +1002,13 @@ public:
             }
         }
     }
-    void reqFrame(const std::string& data, const udp::endpoint& ed, LONG wsToken) {
+    void reqFrameWs(LONG token, int protocol, const std::string& real_data) {
         pb_common::data_ope frame;
-        if (!frame.ParseFromString(data)) { return; }
+        if (!frame.ParseFromString(real_data)) { return; }
         auto userid = frame.userid();
-        // WebSocket 的 UDP 通道：收到任意帧就记住 userid -> ws token，后续帧广播才能发回该连接
-        if (wsToken > 0) {
-            bind_ws_udp_client(userid, wsToken);
-        }
-        //update_udp_session(userid, ed);
+        // Web 端 UDP 语义走独立的 WS 连接：记录 userid -> 该连接 token，
+        // 服务端广播 protocol_frame 时才能发回这条连接（而不是控制连接）
+        bind_ws_udp_client(userid, token);
         std::lock_guard<std::mutex> lk(lock_room);
         for (auto& iter : m_mapRoom) {
             if (iter.second->game_start && iter.second->m_mapPlayer.find(userid) != iter.second->m_mapPlayer.end()) {
@@ -1023,12 +1021,39 @@ public:
             }
         }
     }
+    void reqFrame(const std::string& data, const udp::endpoint& ed, LONG wsToken) {
+        pb_common::data_ope frame;
+        if (!frame.ParseFromString(data)) { return; }
+        auto userid = frame.userid();
+        // 原生 UDP：记录 userid -> endpoint，并清掉可能残留的 WS 绑定
+        bind_udp_client(userid, ed, wsToken);
+        std::lock_guard<std::mutex> lk(lock_room);
+        for (auto& iter : m_mapRoom) {
+            if (iter.second->game_start && iter.second->m_mapPlayer.find(userid) != iter.second->m_mapPlayer.end()) {
+                iter.second->input_frame(userid, frame.frameid(), frame);
+                break;
+            }
+            if (iter.second->game_start && iter.second->m_mapSpectater.find(userid) != iter.second->m_mapSpectater.end()) {
+                iter.second->input_frame_spectater(userid, frame.frameid(), frame);
+                break;
+            }
+        }
+    }
+    void reqPingWs(LONG token, int protocol, const std::string& real_data) {
+        pb_common::data_ping ping;
+        if (!ping.ParseFromString(real_data)) { return; }
+        // ping 可能先于输入帧到达，这里也建立 userid -> WS 连接 token 的绑定
+        bind_ws_udp_client(ping.userid(), token);
+        pb_common::data_pong pong;
+        pong.set_userid(ping.userid());
+        send_tcp_channel(token, pb_common::protocol_code::protocol_pong, ping.SerializeAsString());
+    }
     void reqPing(const std::string& data, const udp::endpoint& ed, LONG wsToken) {
         pb_common::data_ping ping;
         if (!ping.ParseFromString(data)) { return; }
         pb_common::data_pong pong;
         pong.set_userid(ping.userid());
-        // UDP 与 WebSocket 的 UDP 通道共用同一套 session 绑定/回包逻辑
+        // 原生 UDP：ping 往往先于第一帧到达，必须在这里记录 endpoint，pong 才发得回去
         bind_udp_client(ping.userid(), ed, wsToken);
         send_udp_channel(ping.userid(), pb_common::protocol_code::protocol_pong, ping.ByteSizeLong(), ping.SerializeAsString());
     }
@@ -1109,9 +1134,19 @@ public:
         if (ws_tcp_port > 0) {
             m_pWsTcpServer = std::make_unique<ws_server>(
                 m_pContext, strIp, ws_tcp_port,
-                std::bind(&gameserver::handle_tcp_data, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3),
+                std::bind(&gameserver::handle_ws_data, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3),
                 std::bind(&gameserver::tcp_session_close, this, std::placeholders::_1),
                 m_pTokenAllocator);
+            register_ws_callback(pb_common::protocol_code::protocol_register, std::bind(&gameserver::reqRegister, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_login, std::bind(&gameserver::reqLogin, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_join_room, std::bind(&gameserver::reqJoinRoom, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_ready, std::bind(&gameserver::reqReady, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_leave_room, std::bind(&gameserver::reqLeaveRoom, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_repair_frames, std::bind(&gameserver::reqRepairFrames, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_sync_verify, std::bind(&gameserver::reqSyncVerify, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_frame, std::bind(&gameserver::reqFrameWs, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(pb_common::protocol_code::protocol_ping, std::bind(&gameserver::reqPingWs, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+            register_ws_callback(WEB_TEST_REQUEST, std::bind(&gameserver::reqTEST, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
         }
     }
 
@@ -1226,18 +1261,9 @@ public:
 
     void handle_tcp_data(LONG token, int protocol, const std::string& real_data)
     {
-        // Web UDP-over-WebSocket: protocol_frame/protocol_ping arrive on the
-        // normal WS TCP channel, but must use the UDP callback + reply path.
-        if (protocol == pb_common::protocol_code::protocol_frame
-            || protocol == pb_common::protocol_code::protocol_ping) {
-            std::map<int, std::function<void(const std::string&, const udp::endpoint&, LONG)>>::iterator it =
-                m_udpProtocalCallback.find(protocol);
-            if (it != m_udpProtocalCallback.end()) {
-                it->second(real_data, udp::endpoint(), token);
-            }
-            return;
-        }
-
+        // WebSocket 已有独立的 handle_ws_data；这里只剩原生 TCP 通道。
+        // 原生 UDP 语义的 protocol_frame/protocol_ping 不应经 TCP 到达，
+        // 以前把它们转给 UDP 回调会用空 endpoint 覆盖已绑定的 UDP 地址。
         if (m_tcpProtocalCallback.find(protocol) != m_tcpProtocalCallback.end()) {
             m_tcpProtocalCallback[protocol](token, protocol, real_data);
         }
@@ -1253,9 +1279,21 @@ public:
         }
     }
 
+    void handle_ws_data(LONG token, int protocol, const std::string& real_data)
+    {
+        if (m_wsProtocalCallback.find(protocol) != m_wsProtocalCallback.end()) {
+            m_wsProtocalCallback[protocol](token, protocol, real_data);
+        }
+    }
+
     void register_tcp_callback(int id, std::function<void(LONG, int, const std::string&)> cb)
     {
         m_tcpProtocalCallback.insert(std::make_pair(id, cb));
+    }
+
+    void register_ws_callback(int id, std::function<void(LONG, int, const std::string&)> cb)
+    {
+        m_wsProtocalCallback.insert(std::make_pair(id, cb));
     }
 
     void register_udp_callback(int id, std::function<void(const std::string&, const udp::endpoint&, LONG)> cb)
@@ -1270,6 +1308,7 @@ public:
     int m_nIncrRoomId;
     std::map<int, std::shared_ptr<gameroom>> m_mapRoom;
     std::map<int, std::function<void(LONG, int, const std::string&)>> m_tcpProtocalCallback;
+    std::map<int, std::function<void(LONG, int, const std::string&)>> m_wsProtocalCallback;
     std::map<int, std::function<void(const std::string&, const udp::endpoint&, LONG)>> m_udpProtocalCallback;
     std::mutex lock_token;
     std::map<LONG, int> m_mapTokenUserId;
@@ -1315,6 +1354,7 @@ void gameroom::start_game(gameserver* pServer, int playercount) {
             pack_frames(begin_frame, frameid, frames);
             bool pkLoss = (rand() % 5) == 0 && false;
             if (!pkLoss) {
+                // 按 userid 绑定的通道发送：原生 UDP -> endpoint，Web -> 对应的 WS 连接
                 pServer->send_udp_channel(userid, pb_common::protocol_code::protocol_frame, frames.ByteSizeLong(), frames.SerializeAsString());
             }
         }

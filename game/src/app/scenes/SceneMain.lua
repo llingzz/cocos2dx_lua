@@ -7,26 +7,31 @@ local SceneMain = class("SceneMain", function()
 end)
 
 function SceneMain:ctor()
-    -- local video = cc.VideoNode:create("video/intro.mp4")   -- 文件放 res/video/intro.mp4
+    -- local video = cc.VideoNode:create("video/test.mp4")
     -- video:setPosition(display.cx, display.cy)
     -- video:setLoop(true)
-    -- video:addEventListener(function(sender, event)         -- 0播放 1暂停 2停止 3完成 4错误
-    --     if event == 3 then sender:removeFromParent() end
+    -- video:addEventListener(function(sender, event)
+    --     -- 0播放 1暂停 2停止 3完成 4错误3
+    --     if event == 0 then
+    --         print("[videoplayer] playing")
+    --     elseif event == 1 then
+    --         print("[videoplayer] play paused")
+    --     elseif event == 2 then
+    --         print("[videoplayer] play stopped")
+    --     elseif event == 3 then
+    --         print("[videoplayer] play done remove self")
+    --         sender:removeFromParent()
+    --     elseif event == 4 then
+    --         print("[videoplayer] play error")
+    --     end
     -- end)
     -- self:addChild(video)
     -- video:play()
     -- Scheduler:scheduleGlobal(function()
     --     if video then
-    --         print(string.format("drops=%d writeFail=%d underruns=%d",
-    --             video:getAudioDrops(), video:getAudioWriteFailures(), video:getAudioUnderruns()))
+    --         print(string.format("[videoplayer] drops=%d writeFail=%d underruns=%d", video:getAudioDrops(), video:getAudioWriteFailures(), video:getAudioUnderruns()))
     --     end
     -- end, 1.0)
-
-    -- web:loadURL(url) / loadString(html) / reload() / goBack() / goForward()
-    -- web:evaluateJS("console.log('hi')") ; web:setZoomLevel(1.2) ; web:focus()
-    -- web:snapshot("shot.bmp") ; web:sendClick(x, y)   -- 截图 / 代码点网页
-    -- web:close()                                      -- 关浏览器 + 节点摘掉 + "closed" 事件
-
 
     -- local touchLayer = require "src.app.modules.joysticks.TouchLayer"
     -- touchLayer:new():addTo(self)
@@ -127,25 +132,32 @@ function SceneMain:ctor()
     :setVisible(self.begin)
 end
 
+function SceneMain:_createTcp()
+    self.tcp = SocketNet:create("tcp")
+    self.tcp:setCallback(function(data)
+        self:onEventTcpData({ data = data })
+    end)
+    self.tcp:setEventCallback(function(event)
+        if event.name == SocketNet.EVENT_CONNECTED then
+            self:onEventTcpConnected()
+        end
+    end)
+    return self.tcp
+end
+
+function SceneMain:_createUdp()
+    self.udp = SocketNet:create("udp")
+    self.udp:setCallback(function(data)
+        self:onEventUdpData({ data = data })
+    end)
+    return self.udp
+end
+
 function SceneMain:onEnter()
     self.index = 0
     self.recvStr = ""
-    self.eventProtocol = EventProtocol:new()
-    self.eventProtocol:addEventListener(SocketNet.EVENT_DATA, handler(self,self.onEventTcpData), "TCP_DATA")
-    self.eventProtocol:addEventListener(SocketNet.EVENT_CONNECTED, handler(self,self.onEventTcpConnected), "TCP_CONNECTED")
-    self.eventProtocol:addEventListener(SocketNet.EVENT_UDP_DATA, handler(self,self.onEventUdpData), "UDP_DATA")
-
-    self.net = SocketNet:create()
-    self.net:setEventProtocol(self.eventProtocol)
-    self.net:connectTcp("127.0.0.1", 8888, true)
-    self.net:connectUdp("127.0.0.1", 8889, false)
-    -- self.co = coroutine.create(function()
-    --     while true do
-    --         local idx,yieldRet = coroutine.yield()
-    --         self:onEventData(yieldRet)
-    --     end
-    -- end)
-    -- coroutine.resume(self.co, nil)
+    self:_createTcp():connect("127.0.0.1", 8888, true)
+    self:_createUdp():connect("127.0.0.1", 8889, false)
     self.pingIdx = 1
     self.tblPong = {}
 end
@@ -155,7 +167,8 @@ function SceneMain:onExit()
         Scheduler:unscheduleGlobal(self.tickPing)
         self.tickPing = nil
     end
-    self.net:close()
+    if self.tcp then self.tcp:close() end
+    if self.udp then self.udp:close() end
     self:unscheduleUpdate()
 end
 
@@ -164,7 +177,6 @@ function SceneMain:onEventUdpData(INdata)
     self.index = self.index + 1
     local dataInfo = protobuf.decode("pb_common.data_head", INdata.data)
     protobuf.extract(dataInfo)
-    --coroutine.resume(self.co, self.index, {type="udp",data=dataInfo})
     self:onEventData({type="udp",data=dataInfo})
 end
 
@@ -180,7 +192,6 @@ function SceneMain:onEventTcpData(INdata)
             local dataInfo = protobuf.decode("pb_common.data_head", data_str)
             protobuf.extract(dataInfo)
             self.index = self.index + 1
-            --coroutine.resume(self.co, self.index, {type="tcp",data=dataInfo})
             self:onEventData({type="tcp",data=dataInfo})
             self.recvStr = string.sub(self.recvStr,head_len + data_len+1,strlen)
             strlen = string.len(self.recvStr)
@@ -377,12 +388,12 @@ function SceneMain:sendData(INprotocal,INdata)
         data_str = INdata
     })
     local str = string.pack("<I",string.len(pData))
-    self.net:sendTcp(str .. pData)
+    self.tcp:send(str .. pData)
 end
 
 function SceneMain:sendUdpData(INprotocal,INdata,INpkLoss)
     if self.isDisconnected then return true end
-    if not self.net then return true end
+    if not self.udp then return true end
     local pData = protobuf.encode('pb_common.data_head', {
         protocol_code = INprotocal,
         data_len = string.len(INdata),
@@ -392,7 +403,8 @@ function SceneMain:sendUdpData(INprotocal,INdata,INpkLoss)
     if INpkLoss and rand <= 0 then
         return true
     end
-    self.net:sendUdp(pData)
+    print("111111 ")
+    self.udp:send(pData)
 end
 
 function SceneMain:ping()
@@ -922,12 +934,12 @@ function SceneMain:checkCollision()
 end
 
 function SceneMain:simulateDisconnectAndReconnect()
-    self.net:closeTcp()
-    self.net:closeUdp()
+    if self.tcp then self.tcp:close() end
+    if self.udp then self.udp:close() end
     self.isDisconnected = true
     Scheduler:performWithDelayGlobal(function()
-        self.net:connectTcp("127.0.0.1", 8888, true)
-        self.net:connectUdp("127.0.0.1", 8889, false)
+        self:_createTcp():connect("127.0.0.1", 8888, true)
+        self:_createUdp():connect("127.0.0.1", 8889, false)
     end,5)
 end
 
